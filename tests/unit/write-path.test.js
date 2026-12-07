@@ -19,7 +19,8 @@ function sourceFiles(dir) {
   return out;
 }
 
-const WRITES = /\b(writeFile(Sync)?|appendFile(Sync)?|createWriteStream|copyFile(Sync)?|cpSync|renameSync|rename|writeSync|openSync|symlinkSync|linkSync)\b/;
+// Any call of a function that writes a file, through fs or destructured from it.
+const WRITES = /\b(writeFile(Sync)?|appendFile(Sync)?|createWriteStream|copyFile(Sync)?|cpSync|renameSync|writeSync|openSync|symlinkSync|linkSync|truncateSync)\s*\(|\bfs\.(promises\.)?(rename|write|open|cp|truncate|symlink|link)\s*\(/;
 const NETWORK = /require\(['"](node:)?(http|https|net|tls|dgram|dns|http2)['"]\)|\bfetch\(|XMLHttpRequest|WebSocket/;
 
 test('only safe-write.js writes files', () => {

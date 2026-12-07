@@ -63,11 +63,27 @@ function relative(root, file) {
 
 // Is this path part of the project's code, as git sees it? A rule should only depend on
 // such paths: a build folder that comes and goes must not make a rule look stale.
-// Outside a git repo, existing is enough.
+// Outside a git repo, existing is enough. The list of tracked files is read once per process.
+const trackedByRoot = new Map();
 function isTracked(root, rel) {
   const clean = String(rel).replace(/\/\*\*$/, '').replace(/\/+$/, '');
-  if (git(root, ['rev-parse', '--is-inside-work-tree']) === null) return fs.existsSync(path.join(root, clean));
-  return Boolean(git(root, ['ls-files', '--', clean]));
+  if (!trackedByRoot.has(root)) {
+    const listing = git(root, ['ls-files']);
+    let tracked = null;
+    if (listing !== null) {
+      tracked = new Set();
+      for (const file of listing.split('\n')) {
+        // The file and every folder above it.
+        for (let p = file; p && p !== '.'; p = path.posix.dirname(p)) {
+          if (tracked.has(p)) break;
+          tracked.add(p);
+        }
+      }
+    }
+    trackedByRoot.set(root, tracked);
+  }
+  const tracked = trackedByRoot.get(root);
+  return tracked ? tracked.has(clean) : fs.existsSync(path.join(root, clean));
 }
 
 module.exports = { isTracked, projectRoot, memoryDir, sessionDir, git, now, today, isoDate, relative, real };

@@ -10,7 +10,13 @@ const { git, now, isoDate, isTracked } = require('./project');
 
 // Wording that marks a decision or an instruction meant to last.
 const DECISION = /\b(don't|do not|dont|never|always|from now on|we agreed|we decided|stop|leave\b.*\balone|use\b.*\b(?:not|instead of|rather than)\b|until|no longer|must not)\b/i;
-const PROHIBITION = /\b(don't|do not|dont|never|stop|leave\b.*\balone|no longer|must not)\b/i;
+// A sentence is only taken as a ban when it plainly is one. A ban is enforced by stopping
+// tool calls, so "don't forget to update docs/api.md" must not be read as "don't update".
+//   - a ban on changing something: "never edit src/billing", "leave X alone", "X is off limits"
+//   - a ban on running something: "never run `git push --force`"
+const NOT = "(?:never|do not|don't|dont|must not|should not|shouldn't|stop)";
+const BAN_ON_CHANGING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:hand-)?(?:edit|touch|modify|change|alter|update|delete|remove|rename|move|rewrite|refactor|write to|editing|touching|modifying|changing)\\b|\\bleave\\b.*\\balone\\b|\\b(?:is|are|stays?) off[- ]limits\\b|^hands off\\b|^stay out of\\b`, 'i');
+const BAN_ON_RUNNING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:run|use|execute|call|running|using)\\b`, 'i');
 const CONVENTION = /\b(always|from now on|use\b.*\b(?:not|instead of|rather than)\b)\b/i;
 
 // A task named in words, and the commands that belong to it.
@@ -43,8 +49,11 @@ function decisionSentences(prompt) {
 }
 
 // Folder names in the project, down to three levels: name -> the paths that have it.
+const indexByRoot = new Map(); // walked once per process
 function folderIndex(root) {
+  if (indexByRoot.has(root)) return indexByRoot.get(root);
   const index = new Map();
+  indexByRoot.set(root, index);
   let count = 0;
   const walk = (dir, depth) => {
     let entries;
@@ -134,25 +143,31 @@ function guessFields(sentence, root) {
   const fields = {
     rule: rule.charAt(0).toUpperCase() + rule.slice(1),
     why: guessWhy(rule),
-    kind: PROHIBITION.test(rule) ? 'prohibition' : CONVENTION.test(rule) ? 'convention' : 'decision',
+    kind: 'decision',
     applies_to: ['all'],
     trigger: {},
     ends_when: guessEnd(rule, root),
     depends_on: [],
   };
   const paths = pathsIn(rule, root);
+  const commands = commandsIn(rule);
   const task = Object.keys(TASKS).find((name) => TASKS[name].words.test(rule));
   const swap = rule.match(/\buse\s+[`'"]?([\w.@-]+)[`'"]?,?\s+(?:not|instead of|rather than)\s+[`'"]?([a-z][\w.@-]*)/i);
+  if (CONVENTION.test(rule)) fields.kind = 'convention';
   if (paths.length) {
+    // About a folder or file. Editing there is against the rule only if the sentence bans
+    // changing it; otherwise it is the moment to bring the rule up.
+    if (BAN_ON_CHANGING.test(rule)) fields.kind = 'prohibition';
     fields.applies_to = paths;
     fields.depends_on = paths.map((p) => p.replace(/\/\*\*$/, '')).filter((p) => isTracked(root, p));
     fields.trigger = { tools: ['Edit', 'Write', 'Bash'], path_glob: paths.join(',') };
   } else if (swap) {
     // "use pnpm, not npm": the thing to catch is a command that starts with npm.
     fields.trigger = { tools: ['Bash'], command_regex: `(^|[;&|]\\s*)${swap[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b` };
-  } else if (fields.kind === 'prohibition' && commandsIn(rule).length) {
+  } else if (BAN_ON_RUNNING.test(rule) && commands.length) {
     // "never run `git push --force`": exactly that command, not everything like it.
-    fields.trigger = { tools: ['Bash'], command_regex: exactCommandRegex(commandsIn(rule)[0]) };
+    fields.kind = 'prohibition';
+    fields.trigger = { tools: ['Bash'], command_regex: exactCommandRegex(commands[0]) };
   } else if (task) {
     fields.applies_to = [`task:${task}`];
     fields.trigger = { tools: ['Bash'], command_regex: TASKS[task].command };

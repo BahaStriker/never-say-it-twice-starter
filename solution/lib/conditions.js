@@ -92,8 +92,12 @@ function staleReason(rec, root) {
   return null;
 }
 
-// Checks one active rule. Returns the updated record when it ended or went stale, else null.
+// Checks one rule. Returns the updated record when it ended, went stale, or came back
+// (its code is there again, after a branch switch for instance); else null.
 function check(rec, root) {
+  if (rec.status === 'stale' && !staleReason(rec, root) && !(rec.origin && / moved to /.test(rec.ended_reason))) {
+    return record.write(root, { ...rec, status: 'active', ended_reason: '' });
+  }
   if (rec.status !== 'active') return null;
   for (const predicate of rec.ends_when || []) {
     const reason = endReason(predicate, root);
@@ -117,6 +121,7 @@ function review(root) {
 
 // One line telling Claude that a rule no longer holds, whatever older text still says.
 function overrideLine(rec) {
+  if (rec.status === 'active') return `- The rule "${rec.rule}" is in force AGAIN: the code it refers to is back. (id: ${rec.id})`;
   if (rec.status === 'superseded') {
     return `- The line "${rec.rule}"${rec.origin ? ` in ${rec.origin}` : ''} is OUTDATED: ${rec.ended_reason}. Ignore it, even where it still shows. (id: ${rec.id})`;
   }
@@ -124,7 +129,9 @@ function overrideLine(rec) {
   const hint = rec.status === 'stale'
     ? ` It is no longer enforced. If it should follow the code, record it again for the new place with \`nsit record --supersedes ${rec.id} ...\`.`
     : ' Ignore it, even if CLAUDE.md or an earlier message still shows it.';
-  const inPlace = rec.origin ? ` Its line in ${rec.origin} was ${/ moved to /.test(rec.ended_reason) ? 'updated to the new path' : 'taken out'}.` : '';
+  const inPlace = rec.origin ? (/ moved to /.test(rec.ended_reason)
+    ? ` Its line in ${rec.origin} was updated to the new path.`
+    : ` Its line in ${rec.origin} still stands; do not rely on it.`) : '';
   return `- The rule "${rec.rule}" ${what}: ${rec.ended_reason}.${rec.origin ? inPlace : hint} (id: ${rec.id})`;
 }
 

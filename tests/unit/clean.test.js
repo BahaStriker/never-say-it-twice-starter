@@ -117,10 +117,26 @@ test('job 5: saying a rule that is already written does not add it again', (t) =
   assert.strictEqual(md().split('\n').length, own.split('\n').length);
 });
 
-test('job 5: the same instruction twice in CLAUDE.md is kept once', (t) => {
-  const { open, md } = setup(t, { claudeMd: '# Shop\n\n- Run tests with `npm test`.\n- Keep handlers small and focused.\n- Run tests with `npm test`.\n\n## Notes\n\n- keep handlers small and focused\n' });
+test('job 5: the same instruction twice under one heading is kept once; under two headings it stays', (t) => {
+  const { open, md } = setup(t, { claudeMd: '# Shop\n\n- Run tests with `npm test`.\n- Keep handlers small and focused.\n- Run tests with `npm test`.\n\n## Before a release\n\n- keep handlers small and focused\n- Run tests with `npm test`.\n' });
   open().start();
-  assert.strictEqual(md(), '# Shop\n\n- Run tests with `npm test`.\n- Keep handlers small and focused.\n\n## Notes\n\n');
+  assert.strictEqual(md(), '# Shop\n\n- Run tests with `npm test`.\n- Keep handlers small and focused.\n\n## Before a release\n\n- keep handlers small and focused\n- Run tests with `npm test`.\n');
+  const again = md();
+  open().start();
+  assert.strictEqual(md(), again, 'a second start changes nothing');
+});
+
+test('job 5: general advice with nothing to check stays in CLAUDE.md and out of the record', (t) => {
+  const { project, open, md } = setup(t, { claudeMd: '# Shop\n\n- Keep handlers small and focused.\n- Prefer clarity over cleverness.\n- Don\'t forget to update `src/api/users.js` when the user model changes.\n' });
+  const own = md();
+  const s = open();
+  s.start();
+  const records = record.readAll(project);
+  assert.deepStrictEqual(records.map((r) => r.rule), ["Don't forget to update `src/api/users.js` when the user model changes."]);
+  // "Don't forget to update X" is not "don't update X": editing the file is not stopped.
+  assert.strictEqual(records[0].kind, 'decision');
+  assert.strictEqual(s.edit('src/api/users.js').stdout, '');
+  assert.strictEqual(md(), own);
 });
 
 test('jobs 2 and 5: when the code a written line refers to moves, the line is updated in place', (t) => {
@@ -139,21 +155,47 @@ test('jobs 2 and 5: when the code a written line refers to moves, the line is up
   assert.deepStrictEqual([now.status, now.depends_on], ['active', ['src/http']]);
 });
 
-test('jobs 2 and 5: a line about code that is gone is taken out; a line removed by hand ends its record', (t) => {
+test('jobs 2 and 5: a line about code that is missing is flagged, not deleted, and counts again when the code is back', (t) => {
   const { project, open, git, md } = setup(t);
   open().start();
+  const own = md();
+  git('checkout', '-q', '-b', 'no-api');
   git('rm', '-rq', 'src/api');
-  git('commit', '-q', '-m', 'Drop the api');
-  const start = open().start();
-  assert.ok(!md().includes('API handlers'), md());
-  assert.ok(start.context.includes('is STALE: `src/api` no longer exists') && start.context.includes('Its line in CLAUDE.md was taken out.'));
-  assert.strictEqual(record.read(project, 'api-handlers-live-src-api').status, 'stale');
+  git('commit', '-q', '-m', 'Drop the api on this branch');
 
+  const start = open().start();
+  assert.strictEqual(md(), own, 'the line stays: the code may be back after a branch switch');
+  assert.ok(start.context.includes('"API handlers live in `src/api/`." is STALE: `src/api` no longer exists'), start.context);
+  assert.ok(start.context.includes('Its line in CLAUDE.md still stands; do not rely on it.'));
+  assert.strictEqual(record.read(project, 'api-handlers-live-src-api').status, 'stale');
+  assert.ok(open().start().context.includes('is STALE'), 'a stale line that still stands is pointed out at every start');
+
+  git('checkout', '-q', 'main');
+  const back = open().start();
+  assert.ok(back.context.includes('"API handlers live in `src/api/`." is in force AGAIN'), back.context);
+  assert.strictEqual(record.read(project, 'api-handlers-live-src-api').status, 'active');
+  assert.strictEqual(md(), own);
+
+  // A line removed by hand ends its record.
   fs.writeFileSync(path.join(project, 'CLAUDE.md'), md().replace('- Run tests with `npm test`.\n', ''));
   open().start();
   const gone = record.read(project, 'run-tests-npm-test');
   assert.strictEqual(gone.status, 'ended');
   assert.match(gone.ended_reason, /^its line was removed from CLAUDE\.md/);
+});
+
+test('job 5: "use X, not Y" corrects every line that says to use Y, and deletes none', (t) => {
+  const { project, open, md } = setup(t, { claudeMd: '# Shop\n\n- Run tests with `npm test`.\n- Build with `npm run build` before a release.\n- The npm registry mirror is documented in `scripts/only-pnpm.js`.\n' });
+  open().start();
+  const saved = runNsit(project, ['record', '--rule', 'Use pnpm, not npm.', '--why', "The lockfile is pnpm's.", '--source', 'we use pnpm here', '--said-by', 'user', '--kind', 'decision']);
+  assert.strictEqual(saved.code, 0, saved.out);
+  assert.deepStrictEqual(md().split('\n').slice(2, 5), [
+    `- Use pnpm, not npm. Why: The lockfile is pnpm's. (user, ${record.read(project, 'use-pnpm-not-npm').date})`,
+    '- Build with `pnpm run build` before a release.',
+    '- The npm registry mirror is documented in `scripts/only-pnpm.js`.',
+  ]);
+  open().start();
+  assert.ok(record.readAll(project).some((r) => r.status === 'active' && r.origin_line === '- Build with `pnpm run build` before a release.'), 'the corrected line is tracked');
 });
 
 test('job 6: a rule written in CLAUDE.md that keeps getting broken is blocked', (t) => {

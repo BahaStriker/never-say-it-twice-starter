@@ -102,6 +102,18 @@ means the docs say so and I did not test it.
   three built-in ones. `plugin_errors` is absent when there are none. In the stream,
   SessionStart hook events come before `system/init`.
 
+### Found later, in real sessions
+
+- **An Edit whose `old_string` does not match the file is rejected before any hook runs**
+  (seen in a slow test: `tool_use_error`, no PreToolUse). A rule cannot stop what never
+  reaches the hooks, and does not need to.
+- **A pipe hides the exit code.** Claude often runs `npm test 2>&1 | tail -30`. When the
+  tests fail, that arrives as a PostToolUse success, not as PostToolUseFailure. The plugin
+  reads such a failure from the output.
+- **A session that has been told a rule does not try to break it.** With the rule in the
+  prompt's context, Claude declined the edit by itself; the deny only fired when the
+  attempt was asked for outright. The deny is the second line of defence, not the first.
+
 ### `claude plugin eval`
 
 Not used for the main tests. Each run is one session in an empty workspace, and no
@@ -122,6 +134,44 @@ hooks only.
    when, quote, scope guess), in case Claude never completes it.
 4. One deliberate difference from the brief I was given for the scrubber: a `.env` value
    longer than 8 characters is removed everywhere, except when its name is ordinary and
-   the value is a single plain word (`production`, `development`, `localhost`). Removing
-   those would damage ordinary rules such as "never migrate production". A value under a
-   secret-looking name is always removed, plain word or not.
+   the value is a single plain word (`production`, `development`, `localhost`) or a path
+   inside the project (`UPLOAD_DIR=storage/uploads`). Removing those would damage ordinary
+   rules and break their globs. A value under a secret-looking name is always removed.
+   In `.env` files the list of secret-looking names is wider than the brief's (it adds
+   `PW`, `AUTH`, `CRED`, `SALT`, `CERT`, `SIGN`, `WEBHOOK`, `ACCESS`).
+
+Changes made while building, each because a test or a real session showed the need:
+
+5. **`applies_to` can be `task:<name>`** (tests, migrations, commits, pushes, deploys), next
+   to globs and `all`. A task rule is written to no generated file, because both
+   `CLAUDE.md` and a rules file would show it outside its task. The hooks bring it up when
+   the prompt or the command is about that task.
+6. **Two more record fields, `origin` and `origin_line`,** for a rule whose line stands in
+   one of the project's own files instead of the generated section.
+7. **"Breaks" and "moment" instead of deny-once-then-always for everything.** A call that
+   goes against a rule (a banned path, a banned command, the command a lesson is about) is
+   denied every time: as a reminder first, as a block from the second time. A call that is
+   only in a rule's territory (editing in a folder with a convention, starting the task a
+   rule is about) is denied once per session, and not at all if the session was already
+   told the rule. Otherwise a convention would block every edit in its folder.
+8. **A record left provisional is made active at the next session start,** in the user's
+   own words, instead of only being shown.
+9. **Only plain bans are enforced from text nobody reviewed.** A line the plugin read by
+   pattern alone (an imported `CLAUDE.md` line, a provisional record) only stops a tool call
+   when it plainly bans changing a named path ("Never edit X", "leave X alone") or running
+   a quoted command ("Never run `git push --force`"). "Don't forget to update docs/api.md"
+   is not a ban. Anything else can be made enforceable with the recorder.
+10. **Importing is narrower than "every line".** Only lines that name a tracked path, a
+    quoted command or a scope are taken into the record; general advice has nothing to
+    check and stays where it is. Imported lines are never copied into the generated section.
+11. **Lines are corrected where they stand, and not deleted on a guess.** A newer rule
+    takes the place of the first line it outdates; other lines that name the outdated way
+    are corrected in place (`npm run build` becomes `pnpm run build`). A line about code
+    that git says was renamed gets the new path. A line about code that is simply missing
+    stays and is reported as stale at every session start, and counts again when the code
+    is back (a branch switch). A line is only removed when a rule recorded on purpose
+    replaces it and lives elsewhere. The same line twice under one heading is kept once.
+12. **"Use X, not Y" replaces lines that say to use Y without being told to,** for a rule
+    from the recorder and for a lesson alike.
+13. **`depends_on` only holds paths git tracks,** so a build folder that comes and goes
+    cannot make a rule stale.

@@ -6,14 +6,36 @@ const record = require('./record');
 const { today } = require('./project');
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const names = (text, phrase) => new RegExp(`(^|[^\\w-])${escape(phrase)}($|[^\\w-])`, 'i').test(text);
+const word = (phrase) => `(^|[^\\w-])${escape(phrase)}($|[^\\w-])`;
+const names = (text, phrase) => new RegExp(word(phrase), 'i').test(text);
+// The line tells the reader to use it: named as a word of its own inside backticks, or
+// after "use", "run", "with". ("npm" is not named by `scripts/only-pnpm.js`.)
+function tellsToUse(text, phrase) {
+  const p = escape(phrase);
+  const inCode = new RegExp(`\`(?:[^\`]*[^\\w\`-])?${p}(?:[^\\w\`-][^\`]*)?\``, 'i');
+  const afterVerb = new RegExp(`\\b(use|using|run|running|with|via)\\s+${p}($|[^\\w-])`, 'i');
+  return inCode.test(text) || afterVerb.test(text);
+}
+
+// "Use X, not Y" as [X, Y], or null.
+function swapOf(rec) {
+  const swap = rec.rule.match(/\buse\s+`?([^`,]+?)`?,?\s+(?:not|instead of|rather than)\s+`?([^`.]+?)`?[.\s]*$/i);
+  return swap ? [swap[1].trim(), swap[2].trim()] : null;
+}
 
 // The active rules that a new rule makes outdated.
 function outdatedBy(rec, all) {
-  const swap = rec.rule.match(/\buse\s+`?([^`,]+?)`?,?\s+(?:not|instead of|rather than)\s+`?([^`.]+?)`?[.\s]*$/i);
+  const swap = swapOf(rec);
   if (!swap) return [];
-  const [, good, bad] = swap;
-  return all.filter((r) => r.id !== rec.id && r.status === 'active' && names(r.rule, bad.trim()) && !names(r.rule, good.trim()));
+  const [good, bad] = swap;
+  return all.filter((r) => r.id !== rec.id && r.status === 'active' && tellsToUse(r.rule, bad) && !names(r.rule, good));
+}
+
+// The line with the outdated way replaced by the new one: "`npm test`" becomes "`pnpm test`".
+function rewritten(line, by) {
+  const swap = swapOf(by);
+  if (!swap) return line;
+  return line.replace(new RegExp(word(swap[1]), 'gi'), (m, before, after) => `${before}${swap[0]}${after}`);
 }
 
 // Marks the old rules as replaced by the new one. Returns the new rule as saved.
@@ -26,4 +48,4 @@ function replace(root, by, olds) {
   return by;
 }
 
-module.exports = { outdatedBy, replace };
+module.exports = { outdatedBy, replace, rewritten, swapOf };

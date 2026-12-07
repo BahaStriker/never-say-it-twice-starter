@@ -9,6 +9,8 @@ const MARK = '[removed]';
 
 // A variable with one of these in its name holds a secret.
 const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|PASS|DSN|PRIVATE/i;
+// In a .env file the net is wider: nothing there is the shell's own, such as PWD.
+const SECRET_NAME_IN_ENV_FILE = /KEY|TOKEN|SECRET|PASSWORD|PASS|PW|DSN|PRIVATE|AUTH|CRED|SALT|CERT|SIGN|WEBHOOK|ACCESS/i;
 
 // Known shapes of secrets. The first group is the same list ./check uses.
 const SHAPES = [
@@ -82,38 +84,43 @@ function findEnvFiles(projectDir) {
   return found;
 }
 
-// The exact strings that must never be written: values from the project's .env files
-// and from this process's environment.
-function knownSecrets(projectDir, env) {
+const fromEnvFiles = new Map(); // one read of the .env files per project and process
+
+function envFileSecrets(projectDir) {
+  if (fromEnvFiles.has(projectDir)) return fromEnvFiles.get(projectDir);
   const values = new Set();
   // A path inside the project, such as UPLOAD_DIR=storage/uploads, is not a secret, and
   // removing it would break the globs of rules about that folder. It still counts as a
   // project path after the folder itself was moved, as long as it starts in a real one.
   const isProjectPath = (value) => {
-    if (!projectDir || !/^[\w.-]+(\/[\w.-]+)*\/?$/.test(value) || value.includes('..')) return false;
+    if (!/^[\w.-]+(\/[\w.-]+)*\/?$/.test(value) || value.includes('..')) return false;
     if (value.split('/').some((part) => part.length >= 24 && looksRandom(part))) return false;
     try {
       return fs.existsSync(path.join(projectDir, value)) || (value.includes('/') && fs.existsSync(path.join(projectDir, value.split('/')[0])));
     } catch { return false; }
   };
-  const add = (name, value) => {
-    if (!value) return;
-    const secretName = SECRET_NAME.test(name);
-    if (secretName && value.length >= 4) values.add(value);
-    // Other long values too, but not single plain words such as "production" or "localhost":
-    // removing those would damage ordinary rules.
-    else if (value.length > 8 && !/^[A-Za-z]+$/.test(value) && !isProjectPath(value)) values.add(value);
-  };
-  if (projectDir) {
-    for (const file of findEnvFiles(projectDir)) {
-      let text;
-      try {
-        if (fs.statSync(file).size > 200000) continue;
-        text = fs.readFileSync(file, 'utf8');
-      } catch { continue; }
-      for (const [name, value] of parseEnvFile(text)) add(name, value);
+  for (const file of findEnvFiles(projectDir)) {
+    let text;
+    try {
+      if (fs.statSync(file).size > 200000) continue;
+      text = fs.readFileSync(file, 'utf8');
+    } catch { continue; }
+    for (const [name, value] of parseEnvFile(text)) {
+      if (!value) continue;
+      if (SECRET_NAME_IN_ENV_FILE.test(name) && value.length >= 4) values.add(value);
+      // Other long values too, but not single plain words such as "production" or
+      // "localhost": removing those would damage ordinary rules.
+      else if (value.length > 8 && !/^[A-Za-z]+$/.test(value) && !isProjectPath(value)) values.add(value);
     }
   }
+  fromEnvFiles.set(projectDir, values);
+  return values;
+}
+
+// The exact strings that must never be written: values from the project's .env files
+// and from this process's environment.
+function knownSecrets(projectDir, env) {
+  const values = new Set(projectDir ? envFileSecrets(projectDir) : []);
   for (const [name, value] of Object.entries(env || {})) {
     if (SECRET_NAME.test(name) && value && value.length >= 6) values.add(value);
   }

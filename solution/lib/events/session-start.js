@@ -30,10 +30,13 @@ module.exports = function sessionStart(input) {
   let overrides = [];
   if (records.length) {
     // Has anything ended, or lost the code it refers to, since last time?
-    overrides = [...imported.replaced, ...imported.removed, ...conditions.review(root)].map(conditions.overrideLine);
+    const changed = [...imported.replaced, ...imported.removed, ...conditions.review(root)];
     regenerate(root);
     importLines(root);
     records = record.readAll(root);
+    // A stale line that still stands in a file Claude has just read is pointed out every time.
+    const standing = records.filter((r) => r.status === 'stale' && r.origin && !changed.some((c) => c.id === r.id) && !/ moved to /.test(r.ended_reason));
+    overrides = [...changed, ...standing].map(conditions.overrideLine);
     // A new or restarted conversation has been shown CLAUDE.md and this summary: the
     // rules for the whole project and every line that stands in CLAUDE.md itself.
     const session = state.load(input.session_id);

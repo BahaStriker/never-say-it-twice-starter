@@ -11,6 +11,7 @@ const path = require('path');
 const record = require('./record');
 const { safeWrite } = require('./safe-write');
 const { scrubberFor } = require('./scrub');
+const supersede = require('./supersede');
 
 const { START, END, claudeMdPath, ownFiles, ownItems, bulletOf } = require('./own-files');
 
@@ -51,9 +52,10 @@ function rulesFileName(globs, taken) {
 // Keeps the project's own files in step with the record, line by line:
 //   - a line whose rule was replaced by a newer one becomes that newer rule, in place,
 //     so there is one line and no contradiction;
-//   - a line about code that moved is rewritten to the new path;
-//   - a line whose rule ended or whose code is gone is taken out;
-//   - the same instruction twice in one file is kept once.
+//   - a line about code that git says was renamed is rewritten to the new path;
+//   - a line about code that is simply missing stays (it may be back after a branch
+//     switch); the session is told it is stale;
+//   - the same instruction twice under one heading is kept once.
 // Returns the files it changed.
 function syncOwnLines(root) {
   const changed = [];
@@ -64,7 +66,11 @@ function syncOwnLines(root) {
     const before = readOr(full, null);
     if (before === null) continue;
     const lines = before.split('\n');
-    for (const rec of records.filter((r) => r.origin === file)) {
+    // In the order the lines stand in the file, so the first outdated line is the one a
+    // newer rule takes the place of.
+    const inFile = records.filter((r) => r.origin === file && lines.includes(r.origin_line))
+      .sort((a, b) => lines.indexOf(a.origin_line) - lines.indexOf(b.origin_line));
+    for (const rec of inFile) {
       const at = lines.indexOf(rec.origin_line);
       if (at === -1) continue;
       if (rec.status === 'active') {
@@ -78,26 +84,37 @@ function syncOwnLines(root) {
         }
         continue;
       }
-      let replacement = null;
+      // A line is only ever taken out when a rule recorded on purpose replaces it. Whatever
+      // the plugin worked out by itself rewrites the line or leaves it standing.
+      let replacement = rec.origin_line;
       const replacedBy = rec.status === 'superseded' && (rec.ended_reason.match(/^replaced by ([a-z0-9-]+)/) || [])[1];
       const by = replacedBy && records.find((r) => r.id === replacedBy);
       const moved = rec.status === 'stale' && rec.ended_reason.match(/^`([^`]+)` moved to `([^`]+)`/);
       if (by && by.status === 'active' && isProjectWide(by) && !by.origin) {
+        // The newer rule takes the old line's place.
         replacement = bulletOf(rec.origin_line) + clean(record.oneLine(by)).replace(/^- /, '');
         Object.assign(by, record.write(root, { ...by, origin: file, origin_line: replacement }));
-      } else if (moved && rec.origin_line.includes(moved[1])) {
+      } else if (by && by.status === 'active' && supersede.swapOf(by)) {
+        // A second line that names the outdated way: the newer rule already has its place,
+        // so this one is corrected where it stands.
+        replacement = supersede.rewritten(rec.origin_line, by);
+      } else if (by && by.status === 'active' && by.supersedes === rec.id) {
+        replacement = null; // replaced on purpose by a rule that lives elsewhere
+      } else if (moved && rec.origin_line.includes(moved[1]) && fs.existsSync(path.join(root, moved[2]))) {
         replacement = rec.origin_line.split(moved[1]).join(moved[2]);
       }
       if (replacement === null) lines.splice(at, 1); else lines[at] = replacement;
     }
-    // The same instruction twice: keep the first.
-    const seen = new Set();
-    const doubles = new Set();
-    for (const { line, text } of ownItems(lines.join('\n')).items) {
-      const key = text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (seen.has(key)) doubles.add(line); else seen.add(key);
+    // The same instruction twice under one heading: keep the first. (Under two different
+    // headings it may be there on purpose.)
+    const repeated = new Set(ownItems(lines.join('\n')).items.map((item) => item.line));
+    let seen = new Set();
+    for (let i = 0; i < lines.length; i++) {
+      if (/^#{1,6}\s/.test(lines[i])) { seen = new Set(); continue; }
+      if (!repeated.has(lines[i])) continue;
+      const key = lines[i].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (seen.has(key)) lines.splice(i--, 1); else seen.add(key);
     }
-    for (const line of doubles) lines.splice(lines.lastIndexOf(line), 1);
 
     const after = lines.join('\n');
     if (after !== before) {
