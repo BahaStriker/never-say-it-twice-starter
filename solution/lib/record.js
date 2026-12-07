@@ -161,7 +161,7 @@ function remove(root, id) {
 
 // A short id made from the rule's own words, unique among the ids already taken.
 const FILLER = new Set(['the', 'a', 'an', 'to', 'of', 'in', 'on', 'for', 'and', 'or', 'is', 'are', 'we', 'it',
-  'that', 'this', 'be', 'with', 'from', 'now', 'please', 'you', 'i', 'so', 'as', 'at', 'by', 'do']);
+  'that', 'this', 'be', 'with', 'from', 'now', 'please', 'you', 'i', 'so', 'as', 'at', 'by']);
 function makeId(text, taken = []) {
   const words = String(text).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
     .filter((w) => w && !FILLER.has(w));

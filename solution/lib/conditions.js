@@ -1,0 +1,123 @@
+'use strict';
+// Is a rule still true? Two questions, both answered from the project itself:
+//   - has its end condition been met (ends_when)?
+//   - does what it refers to still exist (depends_on), or did the code move?
+// A rule that fails either check leaves the generated files but stays in the record,
+// with the reason.
+
+const fs = require('fs');
+const path = require('path');
+const record = require('./record');
+const { git, today } = require('./project');
+const { regenerate } = require('./generate');
+
+// The reason an end condition is met, or null while it is not.
+function endReason(predicate, root) {
+  const at = String(predicate).indexOf(':');
+  const type = predicate.slice(0, at);
+  const value = predicate.slice(at + 1);
+  switch (type) {
+    case 'date':
+      return today() >= value ? `the date ${value} was reached` : null;
+    case 'file-exists':
+      return fs.existsSync(path.join(root, value)) ? `\`${value}\` now exists` : null;
+    case 'file-missing':
+      return fs.existsSync(path.join(root, value)) ? null : `\`${value}\` is gone`;
+    case 'tag':
+      return git(root, ['tag', '-l', value]) ? `the tag \`${value}\` exists` : null;
+    case 'branch-merged':
+      return branchMerged(value, root) ? `the branch \`${value}\` was merged` : null;
+    default:
+      return null; // prose: only a person can say
+  }
+}
+
+function branchMerged(name, root) {
+  if (!/^[\w.\/-]+$/.test(name)) return false;
+  const current = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  if (current === null || current === name) return false;
+  const exists = git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]);
+  if (exists) {
+    // Its tip is part of the current branch...
+    if (git(root, ['merge-base', '--is-ancestor', `refs/heads/${name}`, 'HEAD']) === null) return false;
+    // ...and it had work of its own. A branch that was only just created is also "part of"
+    // the current branch, but nothing was merged.
+    const history = git(root, ['reflog', 'show', '--format=%gs', `refs/heads/${name}`]);
+    return history === null || history.split('\n').filter(Boolean).length > 1;
+  }
+  // Deleted after the merge: the merge commit still names it, and so does this checkout's
+  // own history of what was merged here (which also covers a fast-forward).
+  const merges = [git(root, ['log', '--merges', '--format=%s', '-n', '200']) || '',
+    (git(root, ['reflog', 'show', '--format=%gs', '-n', '300', 'HEAD']) || '').split('\n').filter((l) => l.startsWith('merge ')).join('\n')].join('\n');
+  return merges.split('\n').some((subject) => new RegExp(`(^|[\\s'"/])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[\\s'":])`).test(subject));
+}
+
+// Where a missing path went, if git recorded a rename. Looks at the last 300 commits only.
+function movedTo(dep, root) {
+  const log = git(root, ['log', '--diff-filter=R', '-M', '--name-status', '--format=', '-n', '300']);
+  if (!log) return null;
+  for (const line of log.split('\n')) {
+    const [status, from, to] = line.split('\t');
+    if (!status || !status.startsWith('R') || !from || !to) continue;
+    if (from === dep) return to;
+    if (from.startsWith(dep + '/')) {
+      // A folder moved: take the new folder from the first file that moved out of it.
+      const rest = from.slice(dep.length);
+      if (to.endsWith(rest)) return to.slice(0, to.length - rest.length);
+      return path.posix.dirname(to);
+    }
+  }
+  return null;
+}
+
+// The reason a rule is stale, or null. Only paths are checked; commands and symbols are kept as notes.
+function staleReason(rec, root) {
+  for (const dep of rec.depends_on || []) {
+    const symbol = dep.match(/^symbol:([^@]+)@(.+)$/);
+    const file = symbol ? symbol[2] : dep;
+    if (!symbol && !/[\/.]/.test(file)) continue; // a command, not a path
+    if (/[*?{]/.test(file)) continue;
+    const full = path.join(root, file);
+    if (!fs.existsSync(full)) {
+      const moved = movedTo(file.replace(/\/+$/, ''), root);
+      return moved ? `\`${file}\` moved to \`${moved}\`` : `\`${file}\` no longer exists`;
+    }
+    if (symbol) {
+      try {
+        if (!fs.readFileSync(full, 'utf8').includes(symbol[1])) return `\`${symbol[1]}\` is no longer in \`${file}\``;
+      } catch { /* unreadable: say nothing */ }
+    }
+  }
+  return null;
+}
+
+// Checks one active rule. Returns the updated record when it ended or went stale, else null.
+function check(rec, root) {
+  if (rec.status !== 'active') return null;
+  for (const predicate of rec.ends_when || []) {
+    const reason = endReason(predicate, root);
+    if (reason) return record.write(root, { ...rec, status: 'ended', ended_reason: `${reason} (noticed ${today()})` });
+  }
+  const stale = staleReason(rec, root);
+  if (stale) return record.write(root, { ...rec, status: 'stale', ended_reason: `${stale} (noticed ${today()})` });
+  return null;
+}
+
+// Checks every active rule and rebuilds the generated files when something changed.
+// Returns the records that ended or went stale.
+function review(root) {
+  const changed = record.readAll(root).map((rec) => check(rec, root)).filter(Boolean);
+  if (changed.length) regenerate(root);
+  return changed;
+}
+
+// One line telling Claude that a rule no longer holds, whatever older text still says.
+function overrideLine(rec) {
+  const what = rec.status === 'stale' ? 'is STALE' : 'has ENDED';
+  const hint = rec.status === 'stale'
+    ? ` It is no longer enforced. If it should follow the code, record it again for the new place with \`nsit record --supersedes ${rec.id} ...\`.`
+    : ' Ignore it, even if CLAUDE.md or an earlier message still shows it.';
+  return `- The rule "${rec.rule}" ${what}: ${rec.ended_reason}.${hint} (id: ${rec.id})`;
+}
+
+module.exports = { endReason, branchMerged, movedTo, staleReason, check, review, overrideLine };

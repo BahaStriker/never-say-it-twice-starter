@@ -23,13 +23,13 @@ function recorderHelp() {
 }
 
 // What a new session is told.
-function sessionSummary(records, { promoted = [] } = {}) {
+function sessionSummary(records, { promoted = [], overrides = [] } = {}) {
   const active = records.filter((r) => r.status === 'active');
   const wide = active.filter(isProjectWide);
   const scoped = active.length - wide.length;
   const lines = [];
   if (!active.length) {
-    lines.push(`${TAG} Project memory is on. No rules are recorded for this project yet.`);
+    lines.push(`${TAG} Project memory is on. ${records.length ? 'No rules are in force right now.' : 'No rules are recorded for this project yet.'}`);
   } else {
     lines.push(`${TAG} Project memory. These rules were agreed for this project and are in force:`);
     lines.push(...wide.map(full));
@@ -39,6 +39,9 @@ function sessionSummary(records, { promoted = [] } = {}) {
     const n = promoted.length;
     lines.push(`${n} rule${n === 1 ? ' was' : 's were'} noted in an earlier session and kept in the user's own words. ` +
       'A rule whose wording is vague can be refined with `nsit record --id <id> --rule "..." --why "..."`.');
+  }
+  if (overrides.length) {
+    lines.push('No longer in force, as checked against the project just now:', ...overrides);
   }
   lines.push(recorderHelp());
   return lines.join('\n');
@@ -63,4 +66,32 @@ function pendingNotice(rec) {
   ].join('\n');
 }
 
-module.exports = { TAG, RECORDER, full, recorderHelp, sessionSummary, pendingNotice };
+// Why a tool call was stopped. The rule, its reason and where it came from are all quoted,
+// so Claude can act on it without looking anything up.
+function denyReason(hits) {
+  const lines = [];
+  for (const { rec, how, repeat } of hits) {
+    if (how === 'breaks' && repeat) {
+      lines.push(`${TAG} Blocked. This rule has been broken before (${rec.broken_count} time${rec.broken_count === 1 ? '' : 's'}), so the action is blocked rather than reminded again:`);
+    } else if (how === 'breaks') {
+      lines.push(`${TAG} Not run: this action goes against a rule of this project.`);
+    } else {
+      lines.push(`${TAG} Not run yet: a rule of this project applies here. It is shown once per session.`);
+    }
+    lines.push(full(rec));
+    if (how === 'breaks') {
+      lines.push(`Do it the way the rule says. If the user has just asked for exactly this action, tell them this rule stands in the way; ` +
+        `once they say it no longer applies, end it with: nsit end ${rec.id} --reason "..."`);
+    } else {
+      lines.push('Repeat the action in a way that follows the rule.');
+    }
+  }
+  return lines.join('\n');
+}
+
+// Rules that fit what the user is asking about, brought up with the prompt.
+function recallNotice(records) {
+  return [`${TAG} Agreed earlier for this project, and relevant to this message:`, ...records.map(full)].join('\n');
+}
+
+module.exports = { TAG, RECORDER, full, recorderHelp, sessionSummary, pendingNotice, denyReason, recallNotice };

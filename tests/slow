@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# tests/slow: the slow tests. Each one plays real headless Claude Code sessions against a
+# fresh fixture project with only this plugin loaded, so they use your Claude usage.
+#   tests/slow           all scenarios
+#   tests/slow job1      only files whose name contains "job1"
+# NSIT_E2E_MODEL picks the model (default: sonnet). Raw output of every run is kept in
+# $TMPDIR/nsit-e2e-logs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec node --test --test-concurrency=1 "tests/e2e/*${1:-}*.test.js"

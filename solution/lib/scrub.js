@@ -87,10 +87,14 @@ function findEnvFiles(projectDir) {
 function knownSecrets(projectDir, env) {
   const values = new Set();
   // A path inside the project, such as UPLOAD_DIR=storage/uploads, is not a secret, and
-  // removing it would break the globs of rules about that folder.
+  // removing it would break the globs of rules about that folder. It still counts as a
+  // project path after the folder itself was moved, as long as it starts in a real one.
   const isProjectPath = (value) => {
-    if (!projectDir || !/^[\w.\/-]+$/.test(value) || value.includes('..')) return false;
-    try { return fs.existsSync(path.join(projectDir, value)); } catch { return false; }
+    if (!projectDir || !/^[\w.-]+(\/[\w.-]+)*\/?$/.test(value) || value.includes('..')) return false;
+    if (value.split('/').some((part) => part.length >= 24 && looksRandom(part))) return false;
+    try {
+      return fs.existsSync(path.join(projectDir, value)) || (value.includes('/') && fs.existsSync(path.join(projectDir, value.split('/')[0])));
+    } catch { return false; }
   };
   const add = (name, value) => {
     if (!value) return;

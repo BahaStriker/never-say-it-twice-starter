@@ -1,0 +1,75 @@
+'use strict';
+// Does a tool call touch a rule? The rule's trigger says how to recognise it:
+// which tools, which paths, which commands, which content.
+//
+// For Bash, paths are found by reading the command's words. That is best effort: a path
+// built by a script or a variable is not seen.
+
+const path = require('path');
+const glob = require('./glob');
+const { relative } = require('./project');
+
+// A shell command that changes files, as far as its words show.
+const CHANGES_FILES = /(^|[;&|]\s*|\bxargs\s+|\bsudo\s+)(rm|mv|cp|touch|mkdir|rmdir|chmod|chown|truncate|tee|dd|ln|patch|install)\b|\bsed\s+(-[a-zA-Z]*i|--in-place)|\bperl\s+-[a-zA-Z]*i|\bgit\s+(mv|rm|checkout|restore|apply|stash|clean|reset)\b|>/;
+
+const FILE_TOOLS = { Edit: 'Edit', MultiEdit: 'Edit', NotebookEdit: 'Edit', Write: 'Write' };
+
+// The project-relative paths a Bash command names.
+function pathsInCommand(command, cwd, root) {
+  const words = String(command).split(/[\s;&|<>()]+/).map((w) => w.replace(/^['"]+|['"]+$/g, '')).filter(Boolean);
+  // After `cd some/dir`, later words are relative to that folder.
+  const bases = [cwd];
+  words.forEach((word, i) => { if (word === 'cd' && words[i + 1]) bases.push(path.resolve(cwd, words[i + 1])); });
+  const found = new Set();
+  for (const word of words) {
+    if (word.startsWith('-') || word.length > 300) continue;
+    for (const base of bases) {
+      const rel = relative(root, path.resolve(base, word));
+      if (rel) found.add(rel);
+    }
+  }
+  return [...found];
+}
+
+function test(regex, text) {
+  try { return new RegExp(regex).test(text); } catch { return false; }
+}
+
+// How a tool call touches a rule:
+//   'breaks'  the call itself goes against the rule (a prohibited path or command);
+//   'moment'  the call is in the rule's territory, which is the moment to bring it up;
+//   null      the rule has nothing to do with this call.
+function touches(rec, input, root) {
+  const trigger = rec.trigger || {};
+  const scopeGlobs = rec.applies_to.filter((s) => s !== 'all' && !s.startsWith('task:'));
+  const globs = trigger.path_glob ? glob.splitGlobs(trigger.path_glob) : scopeGlobs;
+  const tools = trigger.tools && trigger.tools.length ? trigger.tools : ['Edit', 'Write', 'Bash'];
+  const toolInput = input.tool_input || {};
+  const cwd = input.cwd || root;
+
+  const fileTool = FILE_TOOLS[input.tool_name];
+  if (fileTool) {
+    if (!tools.includes(fileTool) && !(fileTool === 'Edit' && tools.includes('Write')) && !(fileTool === 'Write' && tools.includes('Edit'))) return null;
+    const rel = relative(root, toolInput.file_path || toolInput.notebook_path || '');
+    if (!rel) return null;
+    if (globs.length && !glob.matches(globs, rel)) return null;
+    const content = [toolInput.content, toolInput.new_string, toolInput.new_source,
+      ...(Array.isArray(toolInput.edits) ? toolInput.edits.map((e) => e.new_string) : [])].filter(Boolean).join('\n');
+    if (trigger.content_regex) return test(trigger.content_regex, content) ? 'breaks' : null;
+    if (!globs.length) return null; // a rule recognised by commands only
+    return rec.kind === 'prohibition' ? 'breaks' : 'moment';
+  }
+
+  if (input.tool_name === 'Bash') {
+    if (!tools.includes('Bash')) return null;
+    const command = String(toolInput.command || '');
+    if (trigger.command_regex) return test(trigger.command_regex, command) ? 'breaks' : null;
+    if (trigger.content_regex || !globs.length) return null;
+    if (!CHANGES_FILES.test(command)) return null;
+    if (!pathsInCommand(command, cwd, root).some((rel) => glob.matches(globs, rel))) return null;
+    return rec.kind === 'prohibition' ? 'breaks' : 'moment';
+  }
+  return null;
+}
+
+module.exports = { touches, pathsInCommand, CHANGES_FILES };

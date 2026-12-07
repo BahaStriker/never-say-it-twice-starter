@@ -39,7 +39,7 @@ test('record: what is missing or wrong is refused, with the way to fix it, and n
     [['record', '--rule', 'Do a thing.', '--source', 'q'], /--why is missing/],
     [['record', '--rule', 'Do a thing.', '--why', 'Because.'], /--source is missing/],
     [['record', '--rule', 'Do a thing.', '--why', 'Because.', '--source', 'q', '--kind', 'law'], /--kind must be one of/],
-    [['record', '--rule', 'Never push to main.', '--why', 'Because.', '--source', 'q', '--kind', 'prohibition'], /needs a way to recognise the action/],
+    [['record', '--rule', 'Never push to main.', '--why', 'Because.', '--source', 'q', '--kind', 'prohibition'], /needs a way to recognise the tool call/],
     [['record', '--rule', 'Do a thing.', '--why', 'Because.', '--source', 'q', '--command-regex', '('], /not a valid regular expression/],
     [['record', '--rule', 'Do a thing.', '--why', 'Because.', '--source', 'q', '--ends-when', 'someday'], /--ends-when "someday"/],
     [['record', '--rule', 'Do a thing.', '--why', 'Because.', '--source', 'q', '--applies-to', '../elsewhere/**'], /inside the project/],

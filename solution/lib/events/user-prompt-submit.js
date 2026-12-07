@@ -1,29 +1,92 @@
 'use strict';
-// UserPromptSubmit: when the person states something meant to last, the hook itself writes
-// a provisional record, with their words, the date and its best guess at the rest. Claude
-// is then asked to complete it. Nothing depends on Claude choosing to remember.
+// UserPromptSubmit: the moment the person speaks.
+//
+//   1. A lasting instruction in the prompt is written down by the hook itself, as a
+//      provisional record with their words, the date and a best guess at the rest.
+//      Claude is asked to complete it; nothing depends on Claude choosing to remember.
+//   2. A correction ("I told you...", "again") about an existing rule means the rule was
+//      broken: from now on it is blocked, not just reminded.
+//   3. Rules for a folder or a task are brought up when the prompt is about that folder
+//      or task, and left out otherwise.
+//   4. A rule that ends "when the redesign ships" is pointed out when the prompt sounds
+//      like that has happened.
 
 const record = require('../record');
 const state = require('../state');
+const conditions = require('../conditions');
+const glob = require('../glob');
 const { projectRoot, today } = require('../project');
 const { scrubberFor } = require('../scrub');
-const { decisionSentences, guessFields } = require('../detect');
-const { pendingNotice } = require('../context');
+const { TASKS, ownWords, decisionSentences, guessFields, pathsIn } = require('../detect');
+const { isProjectWide } = require('../generate');
+const { TAG, full, pendingNotice, recallNotice } = require('../context');
+
+const CORRECTION = /\b(again|i told you|i said|i already|as i said|how many times|stop doing|still doing|once more|not again|keep(s)? (doing|breaking|ignoring))\b/i;
+const ASKS_ABOUT_MEMORY = /\b(agreed?|agreement|decided|decisions?|rules?|conventions?|remember(ed)?)\b/i;
+const HAPPENED = /\b(merged|shipped|released|landed|done|finished|signed off|approved|is out|went live|deployed)\b/i;
+
+const FILLER = new Set(['this', 'that', 'with', 'from', 'have', 'until', 'because', 'never', 'always', 'dont', 'does',
+  'will', 'when', 'then', 'they', 'them', 'there', 'were', 'been', 'about', 'again', 'told', 'said', 'stop', 'doing',
+  'please', 'should', 'must', 'just', 'into', 'over', 'your', 'ours', 'what', 'which']);
+const words = (text) => new Set(String(text).toLowerCase().replace(/['’]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !FILLER.has(w)));
+const shared = (a, b) => [...words(a)].filter((w) => words(b).has(w)).length;
+
+// Is the prompt about the folder or task this rule is for?
+function isAbout(rec, prompt, promptPaths) {
+  for (const scope of rec.applies_to) {
+    if (scope.startsWith('task:')) {
+      const task = TASKS[scope.slice(5)];
+      if (task ? task.words.test(prompt) : new RegExp(`\\b${scope.slice(5)}\\b`, 'i').test(prompt)) return true;
+    } else if (scope !== 'all') {
+      if (promptPaths.some((p) => glob.matches([scope], p.replace(/\/\*\*$/, '')) || glob.matches([p], scope.replace(/\/?\*+.*$/, '')))) return true;
+    }
+  }
+  const regex = rec.trigger && rec.trigger.command_regex;
+  if (regex) {
+    try { if (new RegExp(regex).test(prompt)) return true; } catch { /* a bad regex matches nothing */ }
+  }
+  return false;
+}
 
 module.exports = function userPromptSubmit(input) {
   const root = projectRoot(input.cwd);
+  const prompt = ownWords(input.prompt).trim();
   const session = state.load(input.session_id);
-  const hadPending = session.pending.length > 0;
+  const before = JSON.stringify(session);
   session.pending = [];
   const parts = [];
+  const clean = scrubberFor(root);
 
-  const found = decisionSentences(input.prompt);
-  if (found.length) {
+  let all = record.readAll(root);
+  if (!all.length && !decisionSentences(prompt).length) return null;
+
+  // Rules that ended or went stale since the last look.
+  const over = all.length ? conditions.review(root) : [];
+  if (over.length) {
+    parts.push([`${TAG} Checked against the project just now:`, ...over.map(conditions.overrideLine)].join('\n'));
+    all = record.readAll(root);
+  }
+  const active = all.filter((r) => r.status === 'active');
+
+  // 2. A correction about a rule that exists.
+  let corrected = null;
+  if (CORRECTION.test(prompt)) {
+    corrected = active.map((rec) => ({ rec, score: shared(prompt, `${rec.rule} ${rec.source}`) }))
+      .filter((x) => x.score >= 2).sort((a, b) => b.score - a.score).map((x) => x.rec)[0] || null;
+    if (corrected) {
+      corrected = record.write(root, { ...corrected, broken_count: corrected.broken_count + 1, enforce: 'block' });
+      if (!session.shown.includes(corrected.id)) session.shown.push(corrected.id);
+      parts.push([`${TAG} The user is correcting a break of a rule that was already recorded. It is now blocked when broken, not just reminded:`, full(corrected)].join('\n'));
+    }
+  }
+
+  // 1. A new lasting instruction.
+  const found = decisionSentences(prompt);
+  if (found.length && !corrected) {
     // Scrub before anything is shortened or stored.
-    const clean = scrubberFor(root);
     const source = clean(found.slice(0, 2).join(' ')).replace(/\s+/g, ' ').slice(0, 240);
-    const all = record.readAll(root);
-    const known = all.find((r) => r.source === source && ['active', 'pending'].includes(r.status));
+    const known = all.find((r) => ['active', 'pending'].includes(r.status) &&
+      (r.source === source || shared(source, r.source) >= Math.max(3, Math.ceil(words(source).size * 0.7))));
     if (!known) {
       const guess = guessFields(clean(found[0]).slice(0, 240), root);
       const rec = record.write(root, {
@@ -36,7 +99,26 @@ module.exports = function userPromptSubmit(input) {
     }
   }
 
-  if (session.pending.length || hadPending) state.save(input.session_id, session, root);
+  // 3. Rules for the folder or task the prompt is about; everything when asked what was agreed.
+  const promptPaths = active.length ? pathsIn(prompt, root) : [];
+  const asked = ASKS_ABOUT_MEMORY.test(prompt) && /\?\s*$|^\s*(what|which|why|who|when|list|show|remind)\b/i.test(prompt);
+  const relevant = active.filter((rec) => !session.shown.includes(rec.id) && rec !== corrected &&
+    (asked || (!isProjectWide(rec) && isAbout(rec, prompt, promptPaths)))).slice(0, 15);
+  if (relevant.length) {
+    parts.push(recallNotice(relevant));
+    session.shown.push(...relevant.map((r) => r.id));
+  }
+
+  // 4. A rule with an end condition in words, and a prompt that sounds like it happened.
+  for (const rec of active) {
+    const prose = rec.ends_when.filter((p) => p.startsWith('prose:')).map((p) => p.slice(6));
+    if (!prose.length || !HAPPENED.test(prompt)) continue;
+    if (prose.some((text) => shared(prompt, `${text} ${rec.rule}`) >= 1)) {
+      parts.push(`${TAG} The rule "${rec.rule}" ends when: ${prose.join(', or ')}. If this message means that has happened, it is ended with: nsit end ${rec.id} --reason "..."`);
+    }
+  }
+
+  if (JSON.stringify(session) !== before) state.save(input.session_id, session, root);
   if (!parts.length) return null;
-  return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: parts.join('\n\n') } };
+  return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: clean(parts.join('\n\n')) } };
 };

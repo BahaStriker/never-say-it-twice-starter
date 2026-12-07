@@ -11,6 +11,7 @@ const HANDLERS = {
   SessionStart: 'session-start',
   UserPromptSubmit: 'user-prompt-submit',
   PreToolUse: 'pre-tool-use',
+  PostToolUse: 'post-tool-use',
   Stop: 'stop',
 };
 

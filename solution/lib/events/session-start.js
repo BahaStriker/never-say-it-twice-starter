@@ -5,6 +5,7 @@
 
 const record = require('../record');
 const state = require('../state');
+const conditions = require('../conditions');
 const { projectRoot } = require('../project');
 const { regenerate } = require('../generate');
 const { sessionSummary } = require('../context');
@@ -21,7 +22,10 @@ module.exports = function sessionStart(input) {
       promoted.push(record.write(root, { ...rec, status: 'active' }));
     }
   }
+  let overrides = [];
   if (records.length) {
+    // Has anything ended, or lost the code it refers to, since last time?
+    overrides = conditions.review(root).map(conditions.overrideLine);
     regenerate(root);
     records = record.readAll(root);
     // A new or restarted conversation has not been shown anything yet.
@@ -32,7 +36,7 @@ module.exports = function sessionStart(input) {
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { promoted }),
+      additionalContext: sessionSummary(records, { promoted, overrides }),
     },
   };
 };

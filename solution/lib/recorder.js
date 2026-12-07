@@ -171,8 +171,9 @@ function cmdRecord(root, flags) {
     if (!['Edit', 'Write', 'Bash'].includes(tool)) problems.push(`--tools "${tool}": use Edit, Write or Bash`);
   }
   if (['prohibition', 'convention'].includes(rec.kind) && !trigger.path_glob && !trigger.command_regex && !trigger.content_regex) {
-    problems.push(`a ${rec.kind} needs a way to recognise the action: --applies-to with a path, or --command-regex, --content-regex or --path-glob. ` +
-      'If no tool call can show it, use --kind decision.');
+    problems.push(`a ${rec.kind} for the whole project needs a way to recognise the tool call it is about. Keep the scope as it is and add one of: ` +
+      `--command-regex '<regex for the shell command>', --path-glob "**/*.ext" (the files it is about), --content-regex '<regex for the text written>'. ` +
+      'If no tool call can show it, use --kind decision instead.');
   }
   for (const item of rec.ends_when) {
     if (/^(branch-merged|file-exists|file-missing|tag):\S+$/.test(item) || /^date:\d{4}-\d{2}-\d{2}$/.test(item) || /^prose:.+/.test(item)) continue;
