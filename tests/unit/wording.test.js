@@ -188,3 +188,30 @@ test('a record the hook writes always has a why: the guess, or "not stated by th
   assert.strictEqual(byRule('pnpm').why, 'npm breaks the lockfile');
   assert.strictEqual(byRule('snake_case').why, 'not stated by the user');
 });
+
+// --- Found on a public repo, with prompts written casually --------------------------------
+
+test('an instruction for this one request is not put to Claude: "just tell me, don\'t change anything"', () => {
+  for (const text of ["Just tell me, don't change anything.", 'just show me the diff, no edits', "Don't change anything, only report what you find.",
+    'Only answer the question, do not touch the code.', 'No changes please, just explain it.']) {
+    assert.ok(!written(text) && !shown(text), text);
+  }
+});
+
+test('"heads up - ..." is a lead-in, with a dash as well as with a comma', (t) => {
+  const { mine, open } = setup(t);
+  const sentence = 'also heads up - the billing code is owned by the finance folks, so ask them before changing anything in there.';
+  assert.strictEqual(detect.guessWhy(sentence), 'the billing code is owned by the finance folks');
+  const s = open();
+  s.start();
+  s.prompt(sentence);
+  assert.strictEqual(mine()[0].rule, 'The billing code is owned by the finance folks, so ask them before changing anything in there.');
+});
+
+test('what Claude is told about a possible rule asks for no comment when nothing is recorded', (t) => {
+  const { open } = setup(t);
+  const s = open();
+  s.start();
+  const said = s.prompt('Add a health endpoint. Money is stored as integer cents, floats caused rounding bugs last year.').context;
+  assert.ok(said.includes('needs no mention in the reply'), said);
+});

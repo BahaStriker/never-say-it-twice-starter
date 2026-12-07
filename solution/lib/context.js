@@ -84,7 +84,7 @@ function maybeNotice(quotes, more) {
     `${TAG} Said in this message: ${quotes.map((q) => `"${q}"`).join('; ')}${more ? `; and ${more} more statement${more === 1 ? '' : 's'}` : ''}.`,
     'Anything in it that is meant to hold beyond the task at hand (a rule, a decision, a convention, a constraint, a fact about how this project works) is kept, in this turn, with one pre-approved command per item:',
     '  nsit record --rule "<one imperative line>" --why "<the reason given, or that none was given>" --source "<their words>" --said-by user [--applies-to "src/dir/**"|task:tests|all]',
-    'What only concerns the current task, such as a description of the bug at hand, is not recorded.',
+    'What only concerns the current task, such as a description of the bug at hand, is not recorded, and that needs no mention in the reply.',
   ].join('\n');
 }
 
