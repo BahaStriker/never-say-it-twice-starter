@@ -252,3 +252,56 @@ test('the sentences the slow scenarios say a rule with are written down by the h
   assert.ok(Object.keys(said).length >= 3);
   for (const [name, sentence] of Object.entries(said)) assert.ok(written(sentence), `${name}: ${sentence}`);
 });
+
+// --- A reviewer's check on this round's own filters ---------------------------------------
+
+test('the filters for one-off remarks do not swallow plain rules that use the same words', () => {
+  // "never", "always", "just" and "this" are in one-off remarks and in rules alike.
+  const rules = [
+    'Never break the public API.',
+    'Never throw from a handler; always return a Result.',
+    'The API always returns JSON.',
+    'Always get a review before merging.',
+    'Just so you know, from now on we use pnpm, not npm.',
+    "Just a heads up: don't touch src/billing until the redesign is merged.",
+    'Leave this page alone until the redesign is merged.',
+    'This file is generated, never edit it by hand.',
+    'Never see the linter as optional.',
+    'Tests must never fail on main.',
+    'We always return 404 for unknown ids.',
+    'Always fail fast on bad config.',
+    'Never swallow an exception.',
+    'Always log the error before rethrowing it.',
+  ];
+  for (const text of rules) assert.ok(written(text), text);
+  // And the remarks they must not be confused with stay out.
+  const remarks = [
+    'always get this timeout, any idea',
+    'never seen this error before',
+    'It always crashes right after login, look into it.',
+    'The build always fails on CI.',
+    'It never works on the first try.',
+    "Just tell me, don't change anything.",
+    'just skip the lint step this time',
+    'The error should never reach the user in this flow.',
+    'Use a map instead of a loop in this function.',
+  ];
+  for (const text of remarks) assert.ok(!written(text), text);
+});
+
+test('resuming a conversation does not use up an unconfirmed record\'s two sessions', (t) => {
+  const { project, open, mine } = setup(t);
+  const first = open();
+  first.start();
+  first.prompt('Prefer named exports over default exports.');
+  open().start();
+  const { id } = mine()[0];
+  assert.deepStrictEqual([record.read(project, id).status, record.read(project, id).asked], ['unconfirmed', 1]);
+  // A harness that resumes the same conversation turn after turn starts no new session.
+  const resume = () => runHook('SessionStart', recordedInput('session-start', { project, session: newSession(), change: { source: 'resume' } }));
+  for (let i = 0; i < 4; i++) resume();
+  assert.deepStrictEqual([record.read(project, id).status, record.read(project, id).asked], ['unconfirmed', 1], 'still there, count unchanged');
+  open().start();
+  open().start();
+  assert.strictEqual(record.read(project, id), null, 'dropped after two new sessions');
+});

@@ -23,10 +23,12 @@ module.exports = function sessionStart(input) {
   // If its words leave no doubt ("from now on", "never", "until ...") it becomes a rule as
   // the user said it. Otherwise it is kept as unconfirmed: shown once, never written out or
   // enforced, and dropped after two sessions without an answer.
-  // (After a compaction the turn may still be running: nothing is touched.)
+  // (After a compaction or a resume the turn may still be running: nothing is touched.)
   const promoted = [];
   const unconfirmed = [];
-  if (input.source !== 'compact') {
+  // Only a new conversation counts as a session here. Resuming one, as a harness may do
+  // for every turn, must not use up the two sessions an unconfirmed record is kept for.
+  if (input.source === 'startup' || input.source === 'clear') {
     for (const rec of records) {
       if (rec.status === 'pending') {
         if (record.roleOf(rec.said_by) === 'user' && leavesNoDoubt(rec.source)) promoted.push(record.write(root, { ...rec, status: 'active' }));

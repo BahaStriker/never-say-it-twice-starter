@@ -34,11 +34,12 @@ is a rule, decision, convention, constraint or fact about how this project works
 the same turn, with `--said-by user` and their words as `--source`. For a remark about the task at hand (a
 description of today's bug, a one-off request) record nothing.
 
-## When a message tagged `[nsit]` asks whether a failed command is a lesson
+## When a message tagged `[nsit]` says a possible lesson was noted
 
-A command failed and a different one worked. If that is how this project does it, run the `nsit record
---kind lesson ...` command the message offers, filling in the reason. If the failure was a one-off, such as
-a bug you then fixed, record nothing.
+Attempts at a task failed and then one worked, and the plugin noted how the task runs here. If that is how
+this project does it, keep the lesson with the command the message gives, `nsit record --id <id>`; add
+`--rule "..."` or `--why "..."` only to improve the wording. If the failure was a one-off, such as a bug you
+then fixed, drop it with `nsit dismiss <id>`.
 
 ## Writing a good record
 
@@ -66,3 +67,6 @@ a bug you then fixed, record nothing.
 - A command failed and you found what works instead: record a lesson with `--kind lesson --said-by observed-failure
   --source "<the failed command>"`.
 - The user asks what was agreed: `nsit list` (add `--all` for ended rules). Answer with who said it, when and why.
+- The user asks which rules apply to a file: `nsit why <path>`.
+- A message at session start lists a record as noted but never confirmed: keep it with `nsit record --id <id>
+  --rule "..." --why "..."` if it is a real rule of this project, or drop it with `nsit dismiss <id>`.

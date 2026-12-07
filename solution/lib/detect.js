@@ -13,11 +13,24 @@ const { git, now, isoDate, isTracked } = require('./project');
 // sentences the patterns were not written from.
 
 // 1. It points at the thing in front of us: about this task, not about the project.
-const ABOUT_THIS_TASK = /\b(yet|right now|this (?!project|repo|repository|codebase|code base|team|company|app|application|service|api|product|sprint|week|month|quarter|year|release)\w+|these \w+|on line \d+|for this (task|change|pr|fix)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
+const HARD_ABOUT_NOW = /\b(yet|right now|this (one|time|case|once)|on line \d+|for this (task|change|pr|fix)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
+// "this query", "these tests": usually the thing in front of us...
+const THIS_THING = /\b(this|these) (?!project|repo|repository|codebase|code base|team|company|app|application|service|api|product|sprint|week|month|quarter|year|release)\w+/i;
+// ...but "this file is generated, never edit it by hand" is a rule about that file.
+const THIS_AS_SUBJECT = /^(this|these) (file|files|folder|folders|directory|module|package|page|script|table|class|function|endpoint|component|branch)\b/i;
+
+function aboutThisTask(s) {
+  if (HARD_ABOUT_NOW.test(s)) return true;
+  if (!THIS_THING.test(s)) return false;
+  // A sentence that says it lasts is a rule about the thing it points at.
+  if (SAYS_IT_LASTS.test(s) || /\buntil\b/i.test(s) || /\bleave\b.*\balone\b/i.test(s)) return false;
+  if (THIS_AS_SUBJECT.test(s) && ALWAYS_NEVER.test(s)) return false;
+  return true;
+}
 
 // 1a. It says how to carry out this one request: "just tell me, don't change anything",
 //     "only answer the question", "no edits please".
-const FOR_THIS_REQUEST = /^just\s+\w+|^only (answer|tell|show|report|explain|look|read|check|list|describe|say)\b|\b(don't|do not|dont|without) (change|changing|edit|editing|touch|touching|modify|modifying) (anything|any files?|the code|a thing)\b(?!\s+(in|under|inside|within|below|beneath|from|of)\b)|^no (changes|edits)\b|,\s*no (changes|edits)\b/i;
+const FOR_THIS_REQUEST = /^just\s+(tell|show|answer|explain|report|give|list|say|skip|do|make|fix|run|check|look|read|print|describe|summari[sz]e|get|use|add|change|ignore|leave|keep|try)\b|^only (answer|tell|show|report|explain|look|read|check|list|describe|say)\b|\b(don't|do not|dont|without) (change|changing|edit|editing|touch|touching|modify|modifying) (anything|any files?|the code|a thing)\b(?!\s+(in|under|inside|within|below|beneath|from|of)\b)|^no (changes|edits)\b|,\s*no (changes|edits)\b/i;
 
 // "here" on its own is weaker: "use a map here" is about this spot, "moment is deprecated
 // here" is about the project. It only counts when nothing says the sentence lasts.
@@ -30,11 +43,15 @@ const ONE_OFF = new RegExp([
   "\\b(the )?same (error|thing|issue|problem|failure|result|bug|message)\\b",
   "\\bthis time\\b",
   "\\b(undo|revert) (that|this|it)\\b",
-  // something that keeps happening, or has not happened before: a symptom, not a rule
-  "\\b(always|never|keeps?) (get|gets|getting|got|see|sees|seeing|seen|saw|happens?|happening|happened|fails?|failing|failed|breaks?|breaking|broke|crash(es|ing|ed)?|hangs?|times? out|throws?|returns?)\\b",
+  // "it always crashes", "that never works": said of the thing in front of us
+  "(^|[,;]\\s*|\\band\\s+)(it|that) (always|never|still|keeps?)\\b",
 ].join('|'), 'i');
 const FOR_NOW_JUST = (s) => /\bfor now\b/i.test(s) && /\bjust\b/i.test(s);
-const isOneOff = (s) => ONE_OFF.test(s) || FOR_NOW_JUST(s) || FOR_THIS_REQUEST.test(s);
+// Something that keeps going wrong: "the build always fails on CI". Not an order ("always
+// fail fast") and not a requirement ("tests must never fail on main").
+const KEEPS_GOING_WRONG = /\S\s+(always|never|keeps?) (fails?|failing|failed|crash(es|ing|ed)?|hangs?|times? out|happens?|happening|works?)\b/i;
+const REQUIRES = /\b(must|should|shall|may|can|will|would|to) (always|never)\b/i;
+const isOneOff = (s) => ONE_OFF.test(s) || FOR_NOW_JUST(s) || FOR_THIS_REQUEST.test(s) || (KEEPS_GOING_WRONG.test(s) && !REQUIRES.test(s));
 
 // 2. It says so itself.
 const SAYS_IT_LASTS = /\b(from now on|going forward|in (the )?future|as a rule|the rule is|by convention|(our|the|a) convention|we (agreed|decided)|the team (agreed|decided)|(agreed|decided) (on|to|that)|for the record|remember that|keep in mind|in this (project|repo|repository|codebase|code base)|we('ll| will)? use|we('re| are) (standardi[sz]ing on|going with|moving to|switching to)|we (standardi[sz]ed on|settled on|switched to|moved to|went with)|the (agreement|policy|standard|guideline|decision) (with \w+ )?(is|was|says)|let's (go with|use|stick (to|with)|standardi[sz]e on|not|avoid|never|always|keep)|we no longer|no longer (support|supported|allowed)|off[- ]limits|hands off|it('s| is) important that|i('d| would)? (want|like) (all|every|each)|only ever|freeze|frozen|deprecated|belongs? to|owned by|(the|our|a) policy|policy:|rule of thumb|ask me before|should always|(we've|we have|we) stopped using|is what we use)\b/i;
@@ -84,7 +101,7 @@ const HOLDS_UNTIL = /\b(don't|do not|never|leave|hold off|hands off|avoid|stay o
 const ALWAYS_NEVER = /\b(always|never)\b/i;
 const DESCRIBES_SOMETHING = /\b(that|which|who|it|they)('s| is| are)?\s+(never|always|no longer)\b|\bso (that )?.*\b(always|never)\b/i;
 
-const LEAD_IN = /^((oh|ok|okay|also|and|btw|by the way|please|note|fyi|heads up|remember(?=[,:])|one more thing|one thing)\s*[,:—–-]?\s+)+/i;
+const LEAD_IN = /^((oh|ok|okay|also|and|btw|by the way|please|note|fyi|heads up|just so you know|just a heads up|just fyi|just a note|just to be clear|remember(?=[,:])|one more thing|one thing)\s*[,:—–-]?\s+)+/i;
 
 // A later part of the sentence that asks for something to be done now: "..., look at the
 // logs", "..., fix it". Unless the sentence carries an explicit word that it lasts
@@ -101,7 +118,7 @@ const LABELLED = /^(policy|rule|rule of thumb|convention|guideline|standard|deci
 function isLasting(sentence) {
   const s = sentence.replace(LEAD_IN, '').trim();
   if (s.length < 12 || s.endsWith('?')) return false;
-  if (ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
+  if (aboutThisTask(s) || isOneOff(s)) return false;
   if (SAYS_IT_LASTS.test(s) || LABELLED.test(s)) return true;
   if (HERE.test(s) || asksForWorkLater(s)) return false;
   if (REMINDER.test(s)) return SAYS_WHEN.test(s);
@@ -120,7 +137,7 @@ function isLasting(sentence) {
 // command that would keep it. The hook writes nothing for these; Claude decides.
 function mayBeLasting(sentence) {
   const s = sentence.replace(LEAD_IN, '').trim();
-  if (s.length < 20 || s.split(/\s+/).length < 4 || s.endsWith('?') || ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
+  if (s.length < 20 || s.split(/\s+/).length < 4 || s.endsWith('?') || aboutThisTask(s) || isOneOff(s)) return false;
   if (HERE.test(s) && !SAYS_IT_LASTS.test(s)) return false;
   if (ASKS_FOR_WORK.test(s) && !SAYS_HOW.test(s)) return false;
   return !isLasting(sentence);
@@ -131,7 +148,7 @@ function mayBeLasting(sentence) {
 // "always", "from now on", "we agreed", "leave ... alone", "until ...".
 function leavesNoDoubt(sentence) {
   const s = String(sentence || '').replace(LEAD_IN, '').trim();
-  if (!s || ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
+  if (!s || aboutThisTask(s) || isOneOff(s)) return false;
   if (HERE.test(s) && !SAYS_IT_LASTS.test(s)) return false;
   if (SAYS_IT_LASTS.test(s) || LABELLED.test(s) || /\buntil\b/i.test(s) || /\bleave\b.*\balone\b/i.test(s)) return true;
   return ALWAYS_NEVER.test(s) && !DESCRIBES_SOMETHING.test(s);
