@@ -187,7 +187,7 @@ function cmdRecord(root, flags) {
   if (problems.length) throw new Problem(`not saved:\n  - ${problems.join('\n  - ')}`);
 
   if (!rec.id) rec.id = record.makeId(rec.rule, all.map((r) => r.id));
-  if (rec.status === 'pending' || isNew) rec.status = 'active';
+  if (['pending', 'unconfirmed'].includes(rec.status) || isNew) { rec.status = 'active'; rec.asked = 0; }
   let saved = record.write(root, rec);
   // The rule it replaces: the one named, and any that still says to do what this one says not to.
   const olds = [...(replaced ? [replaced] : []), ...supersede.outdatedBy(saved, record.readAll(root)).filter((r) => !replaced || r.id !== replaced.id)];
@@ -237,7 +237,7 @@ function cmdEnd(root, flags, rest) {
 
 function cmdDismiss(root, flags, rest) {
   const rec = mustFind(root, rest[0]);
-  if (rec.status !== 'pending') throw new Problem(`"${rec.id}" is ${rec.status}, not provisional. Use: nsit end ${rec.id} --reason "..." (or nsit forget ${rec.id})`);
+  if (!['pending', 'unconfirmed'].includes(rec.status)) throw new Problem(`"${rec.id}" is ${rec.status}, not provisional. Use: nsit end ${rec.id} --reason "..." (or nsit forget ${rec.id})`);
   record.remove(root, rec.id);
   return `dismissed ${rec.id}: nothing was kept`;
 }
@@ -250,7 +250,7 @@ function cmdForget(root, flags, rest) {
 }
 
 function cmdList(root, flags) {
-  const records = record.readAll(root).filter((r) => flags.all || ['active', 'pending'].includes(r.status));
+  const records = record.readAll(root).filter((r) => flags.all || ['active', 'pending', 'unconfirmed'].includes(r.status));
   if (!records.length) return 'no rules recorded for this project yet';
   return records.map((r) => [`${r.id} (${r.status}${r.status === 'active' && r.enforce === 'block' ? ', blocked when broken' : ''})`, ...show(r)].join('\n')).join('\n');
 }

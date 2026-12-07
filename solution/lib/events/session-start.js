@@ -9,6 +9,7 @@ const conditions = require('../conditions');
 const { projectRoot } = require('../project');
 const { regenerate, isProjectWide, launchFiles } = require('../generate');
 const { importLines } = require('../imports');
+const { leavesNoDoubt } = require('../detect');
 const { sessionSummary } = require('../context');
 
 module.exports = function sessionStart(input) {
@@ -18,13 +19,24 @@ module.exports = function sessionStart(input) {
   const imported = importLines(root);
   let records = record.readAll(root);
 
-  // A record still provisional from an earlier session is kept as the user said it, so
-  // nothing is lost. (After a compaction the turn may still be running: leave it alone.)
+  // A record still provisional from an earlier session: nobody completed or dismissed it.
+  // If its words leave no doubt ("from now on", "never", "until ...") it becomes a rule as
+  // the user said it. Otherwise it is kept as unconfirmed: shown once, never written out or
+  // enforced, and dropped after two sessions without an answer.
+  // (After a compaction the turn may still be running: nothing is touched.)
   const promoted = [];
+  const unconfirmed = [];
   if (input.source !== 'compact') {
-    for (const rec of records.filter((r) => r.status === 'pending')) {
-      promoted.push(record.write(root, { ...rec, status: 'active' }));
+    for (const rec of records) {
+      if (rec.status === 'pending') {
+        if (rec.said_by === 'user' && leavesNoDoubt(rec.source)) promoted.push(record.write(root, { ...rec, status: 'active' }));
+        else unconfirmed.push(record.write(root, { ...rec, status: 'unconfirmed', asked: 1 }));
+      } else if (rec.status === 'unconfirmed') {
+        if (rec.asked >= 2) record.remove(root, rec.id);
+        else record.write(root, { ...rec, asked: rec.asked + 1 });
+      }
     }
+    records = record.readAll(root);
   }
   let overrides = [];
   if (records.length) {
@@ -48,7 +60,7 @@ module.exports = function sessionStart(input) {
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { promoted, overrides, imported: imported.added.length }),
+      additionalContext: sessionSummary(records, { promoted, unconfirmed, overrides, imported: imported.added.length }),
     },
   };
 };

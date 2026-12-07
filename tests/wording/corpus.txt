@@ -1,0 +1,39 @@
+# R = should be recorded or asked about; N = must not become a rule.
+# The first 24 lines are the reviewer's corpus, word for word.
+R Heads up, payments belongs to Sara's team now, so keep your hands off it.
+R We've stopped using moment.js; date-fns is what we use now.
+R moment is deprecated here, prefer date-fns.
+R FYI the legacy folder under web is frozen until the rewrite ships.
+R Going forward, all new endpoints need an integration test.
+R Please make sure migrations are always reversible.
+R Our convention is snake_case for Python files.
+R Rule of thumb: no console.log in committed code.
+R We use pnpm in this repo, npm breaks the lockfile.
+R Don't bother with the e2e suite, it's flaky; run unit tests only.
+R I'd rather you never push directly to main.
+R Remember that the staging DB gets wiped every night, so don't rely on data there.
+R The API is versioned; any breaking change goes into v2, not v1.
+R Make sure to run make lint before committing anything.
+R Avoid touching scripts/ for now, ops is reorganising it.
+R We decided to drop Python 3.8 support last week because of typing features.
+R Ask me before adding any new dependency.
+R Prices are stored in cents as integers, never floats.
+N Fix the typo in the README.
+N Can you explain what payments/a.py does?
+N Don't worry about the failing test for now, just get the build green.
+N Never mind, revert that last change.
+N Run the tests and tell me what fails.
+N Always the same error, look at the logs.
+# Twelve more, written for this test in another style: terse, lower case, typos.
+R no force pushes on main. ever.
+R tabs not spaces in the go code pls
+R dont touch vendor/ its generated
+R db migrations go thru the release script only
+R we agred: every pr gets a changelog line
+R stop using lodash, native methods are fine now
+N nvm, undo that
+N same thing again?? check the output
+N just skip the lint step this time
+N ok for now leave it, ill look later
+N always get this timeout, any idea
+N never seen this error before

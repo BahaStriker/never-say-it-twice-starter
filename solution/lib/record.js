@@ -9,13 +9,16 @@ const { memoryDir } = require('./project');
 const { safeWrite } = require('./safe-write');
 
 const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
-const STATUSES = ['pending', 'active', 'ended', 'stale', 'superseded'];
+// pending: noted by a hook in this turn, waiting for Claude to complete or dismiss it.
+// unconfirmed: nobody confirmed it and its words left room for doubt: kept, shown once,
+//   never written out or enforced, dropped after two sessions.
+const STATUSES = ['pending', 'unconfirmed', 'active', 'ended', 'stale', 'superseded'];
 const ENFORCE = ['remind', 'block'];
 const SAID_BY = ['user', 'CLAUDE.md', 'observed-failure', 'Claude'];
 
 // Front matter keys, in the order they are written.
 const KEYS = ['id', 'rule', 'why', 'kind', 'status', 'enforce', 'said_by', 'date', 'source', 'origin', 'origin_line',
-  'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'supersedes', 'ended_reason'];
+  'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'asked', 'supersedes', 'ended_reason'];
 const TRIGGER_KEYS = ['tools', 'path_glob', 'command_regex', 'content_regex'];
 
 function blank() {
@@ -26,7 +29,9 @@ function blank() {
     // file) rather than in the generated section: which file, and the line as it stands.
     origin: '', origin_line: '',
     applies_to: ['all'], trigger: {},
-    ends_when: [], depends_on: [], broken_count: 0, supersedes: '', ended_reason: '',
+    ends_when: [], depends_on: [], broken_count: 0,
+    asked: 0, // for an unconfirmed record: how many session starts it has been through
+    supersedes: '', ended_reason: '',
   };
 }
 
@@ -51,7 +56,7 @@ function serialize(rec) {
       if (!parts.length) continue;
       lines.push('trigger:');
       for (const k of parts) lines.push(`  ${k}: ${writeValue(value[k])}`);
-    } else if (!isEmpty(value) || key === 'broken_count') {
+    } else if (key === 'asked' ? value > 0 : !isEmpty(value) || key === 'broken_count') {
       lines.push(`${key}: ${writeValue(value)}`);
     }
   }
@@ -78,6 +83,7 @@ function parse(text) {
   if (!rec.applies_to.length) rec.applies_to = ['all'];
   if (rec.trigger.tools && !Array.isArray(rec.trigger.tools)) rec.trigger.tools = [String(rec.trigger.tools)];
   rec.broken_count = Number(rec.broken_count) || 0;
+  rec.asked = Number(rec.asked) || 0;
   return rec.id ? rec : null;
 }
 
@@ -120,6 +126,7 @@ function describe(rec) {
   if (rec.ends_when.length) lines.push(`- Ends when: ${rec.ends_when.map(endWords).join(', or ')}`);
   let status = rec.status;
   if (rec.status === 'pending') status = 'pending: noted from the quote above, not yet confirmed';
+  if (rec.status === 'unconfirmed') status = 'unconfirmed: noted from the quote above and never confirmed, so not in force';
   if (rec.status === 'active') status = rec.enforce === 'block' ? 'active, and blocked when broken' : 'active';
   if (rec.ended_reason) status += ` (${rec.ended_reason})`;
   lines.push(`- Status: ${status}`);

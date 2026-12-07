@@ -23,7 +23,7 @@ function recorderHelp() {
 }
 
 // What a new session is told.
-function sessionSummary(records, { promoted = [], overrides = [], imported = 0 } = {}) {
+function sessionSummary(records, { promoted = [], unconfirmed = [], overrides = [], imported = 0 } = {}) {
   const active = records.filter((r) => r.status === 'active');
   // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
   // repeated. Everything the record added is, with who said it, when and why.
@@ -42,6 +42,14 @@ function sessionSummary(records, { promoted = [], overrides = [], imported = 0 }
     const n = promoted.length;
     lines.push(`${n} rule${n === 1 ? ' was' : 's were'} noted in an earlier session and kept in the user's own words. ` +
       'A rule whose wording is vague can be refined with `nsit record --id <id> --rule "..." --why "..."`.');
+  }
+  if (unconfirmed.length) {
+    lines.push('Noted in an earlier session but never confirmed, so NOT in force. Each is shown this once:');
+    for (const rec of unconfirmed) {
+      lines.push(rec.kind === 'lesson'
+        ? `- ${rec.rule} Why: ${rec.why}. To keep it: nsit record --id ${rec.id}  To drop it: nsit dismiss ${rec.id}`
+        : `- "${rec.source}" To keep it: nsit record --id ${rec.id} --rule "..." --why "..."  To drop it: nsit dismiss ${rec.id}`);
+    }
   }
   if (overrides.length) {
     lines.push('No longer in force, as checked against the project just now:', ...overrides);

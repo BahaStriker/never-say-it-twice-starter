@@ -15,6 +15,19 @@ const { git, now, isoDate, isTracked } = require('./project');
 // 1. It points at the thing in front of us: about this task, not about the project.
 const ABOUT_THIS_TASK = /\b(here|yet|right now|this (?!project|repo|repository|codebase|code base|team|company|app|application|service|api|product|sprint|week|month|quarter|year|release)\w+|these \w+|on line \d+|for this (task|change|pr|fix)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
 
+// 1b. It is a remark about the moment: "never mind", "always the same error", "just skip it
+//     this time". The words "never" and "always" are there, but nothing is being decided.
+const ONE_OFF = new RegExp([
+  "\\b(never ?mind|nvm)\\b",
+  "\\b(the )?same (error|thing|issue|problem|failure|result|bug|message)\\b",
+  "\\bthis time\\b",
+  "\\b(undo|revert) (that|this|it)\\b",
+  // something that keeps happening, or has not happened before: a symptom, not a rule
+  "\\b(always|never|keeps?) (get|gets|getting|got|see|sees|seeing|seen|saw|happens?|happening|happened|fails?|failing|failed|breaks?|breaking|broke|crash(es|ing|ed)?|hangs?|times? out|throws?|returns?)\\b",
+].join('|'), 'i');
+const FOR_NOW_JUST = (s) => /\bfor now\b/i.test(s) && /\bjust\b/i.test(s);
+const isOneOff = (s) => ONE_OFF.test(s) || FOR_NOW_JUST(s);
+
 // 2. It says so itself.
 const SAYS_IT_LASTS = /\b(from now on|going forward|in (the )?future|as a rule|the rule is|by convention|(our|the|a) convention|we (agreed|decided)|the team (agreed|decided)|(agreed|decided) (on|to|that)|for the record|remember that|keep in mind|in this (project|repo|repository|codebase|code base)|we('ll| will)? use|we('re| are) (standardi[sz]ing on|going with|moving to|switching to)|we (standardi[sz]ed on|settled on|switched to|moved to|went with)|the (agreement|policy|standard|guideline|decision) (with \w+ )?(is|was|says)|let's (go with|use|stick (to|with)|standardi[sz]e on|not|avoid|never|always|keep)|we no longer|no longer (support|supported|allowed)|off[- ]limits|hands off|it('s| is) important that|i('d| would)? (want|like) (all|every|each)|only ever|freeze|frozen)\b/i;
 
@@ -55,11 +68,21 @@ const DESCRIBES_SOMETHING = /\b(that|which|who|it|they)('s| is| are)?\s+(never|a
 
 const LEAD_IN = /^((oh|ok|okay|also|and|btw|by the way|please|note|fyi|remember(?=[,:])|one more thing)[,:]?\s+)+/i;
 
+// A later part of the sentence that asks for something to be done now: "..., look at the
+// logs", "..., fix it". Unless the sentence carries an explicit word that it lasts
+// ("never hard-code URLs, read them from the config"), it is about now.
+const DO_IT_NOW = /^(fix|revert|undo|check|look|show|see|try|retry|rerun|debug|investigate|explain|tell)\b/i;
+function asksForWorkLater(s) {
+  if (ALWAYS_NEVER.test(s) || /\b(until|whenever)\b/i.test(s)) return false;
+  return s.split(/[,;]\s+|\s+(?:and|then|so)\s+/).slice(1).some((clause) => DO_IT_NOW.test(clause.replace(LEAD_IN, '').trim()));
+}
+
 function isLasting(sentence) {
   const s = sentence.replace(LEAD_IN, '').trim();
   if (s.length < 12 || s.endsWith('?')) return false;
-  if (ABOUT_THIS_TASK.test(s)) return false;
+  if (ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
   if (SAYS_IT_LASTS.test(s)) return true;
+  if (asksForWorkLater(s)) return false;
   if (REMINDER.test(s)) return SAYS_WHEN.test(s);
   if (ASKS_FOR_WORK.test(s)) return false;
   if (NEEDS_EVERY.test(s)) return EVERY.test(s);
@@ -75,9 +98,19 @@ function isLasting(sentence) {
 // command that would keep it. The hook writes nothing for these; Claude decides.
 function mayBeLasting(sentence) {
   const s = sentence.replace(LEAD_IN, '').trim();
-  if (s.length < 20 || s.split(/\s+/).length < 4 || s.endsWith('?') || ABOUT_THIS_TASK.test(s)) return false;
+  if (s.length < 20 || s.split(/\s+/).length < 4 || s.endsWith('?') || ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
   if (ASKS_FOR_WORK.test(s) && !SAYS_HOW.test(s)) return false;
   return !isLasting(sentence);
+}
+
+// Do the words leave no doubt that this is meant to last? Only then may a record that
+// Claude never confirmed become a rule by itself. An explicit marker is needed: "never",
+// "always", "from now on", "we agreed", "leave ... alone", "until ...".
+function leavesNoDoubt(sentence) {
+  const s = String(sentence || '').replace(LEAD_IN, '').trim();
+  if (!s || ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
+  if (SAYS_IT_LASTS.test(s) || /\buntil\b/i.test(s) || /\bleave\b.*\balone\b/i.test(s)) return true;
+  return ALWAYS_NEVER.test(s) && !DESCRIBES_SOMETHING.test(s);
 }
 
 const CONVENTION = /\b(always|from now on|going forward|use\b.*\b(?:not|instead of|rather than)\b|prefer|convention|as a rule|must|should)\b/i;
@@ -277,7 +310,10 @@ function guessFields(sentence, root) {
     fields.applies_to = [`task:${task}`];
     fields.trigger = { tools: ['Bash'], command_regex: TASKS[task].command };
   }
+  // The recorder only accepts a convention or prohibition that a tool call can be recognised
+  // by. A guess must not be something the recorder would refuse to keep.
+  if (fields.kind !== 'decision' && !fields.trigger.path_glob && !fields.trigger.command_regex) fields.kind = 'decision';
   return fields;
 }
 
-module.exports = { bansChanging, isLasting, mayBeLasting, maybeSentences, TASKS, ownWords, decisionSentences, pathsIn, commandsIn, exactCommandRegex, guessEnd, guessWhy, guessFields };
+module.exports = { bansChanging, isLasting, leavesNoDoubt, mayBeLasting, maybeSentences, TASKS, ownWords, decisionSentences, pathsIn, commandsIn, exactCommandRegex, guessEnd, guessWhy, guessFields };
