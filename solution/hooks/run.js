@@ -12,6 +12,7 @@ const HANDLERS = {
   UserPromptSubmit: 'user-prompt-submit',
   PreToolUse: 'pre-tool-use',
   PostToolUse: 'post-tool-use',
+  PostToolUseFailure: 'post-tool-use-failure',
   Stop: 'stop',
 };
 

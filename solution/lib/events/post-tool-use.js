@@ -1,12 +1,18 @@
 'use strict';
-// PostToolUse (Bash): after a command that moves, removes or merges things, check right
-// away whether a rule has ended or lost the code it refers to, and say so.
+// PostToolUse (Bash), after a command that worked:
+//   - if it fixes a command that failed a moment ago, keep the pair as a lesson;
+//   - if it moves, removes or merges things, check right away whether a rule has ended
+//     or lost the code it refers to, and say so.
 
 const conditions = require('../conditions');
 const state = require('../state');
 const { isRecorderCommand } = require('../allow');
 const { projectRoot } = require('../project');
-const { TAG } = require('../context');
+const record = require('../record');
+const lessons = require('../lessons');
+const { regenerate } = require('../generate');
+const { scrubberFor } = require('../scrub');
+const { TAG, full } = require('../context');
 
 const MOVES_THINGS = /(^|[;&|]\s*)(rm|mv)\b|\bgit\s+(mv|rm|merge|checkout|switch|pull|rebase|tag|branch|reset|cherry-pick)\b/;
 
@@ -27,13 +33,35 @@ module.exports = function postToolUse(input) {
     return null;
   }
 
-  if (!MOVES_THINGS.test(command)) return null;
-  const changed = conditions.review(projectRoot(input.cwd));
-  if (!changed.length) return null;
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PostToolUse',
-      additionalContext: [`${TAG} After this command, the project memory changed:`, ...changed.map(conditions.overrideLine)].join('\n'),
-    },
-  };
+  const root = projectRoot(input.cwd);
+  const parts = [];
+
+  // Did this command fix one that failed a moment ago? Then that is how the project works.
+  const session = state.load(input.session_id);
+  if (session.failures.length) {
+    session.bashCalls = (session.bashCalls || 0) + 1;
+    const recent = session.failures.filter((f) => session.bashCalls - f.at <= lessons.WINDOW);
+    // The failure was stored scrubbed, so compare it with this command scrubbed the same way.
+    const worked = scrubberFor(root)(command);
+    const fixed = recent.find((f) => lessons.fixes(f, worked));
+    if (fixed) {
+      const all = record.readAll(root);
+      const lesson = lessons.lessonFrom(fixed, worked, all.map((r) => r.id));
+      if (!all.some((r) => ['active', 'pending'].includes(r.status) && r.rule === lesson.rule)) {
+        const saved = record.write(root, lesson);
+        regenerate(root);
+        session.shown.push(saved.id);
+        parts.push([`${TAG} Lesson kept for later sessions, from the failure and the fix just seen:`, full(saved)].join('\n'));
+      }
+    }
+    session.failures = recent.filter((f) => f !== fixed);
+    state.save(input.session_id, session, root);
+  }
+
+  if (MOVES_THINGS.test(command)) {
+    const changed = conditions.review(root);
+    if (changed.length) parts.push([`${TAG} After this command, the project memory changed:`, ...changed.map(conditions.overrideLine)].join('\n'));
+  }
+  if (!parts.length) return null;
+  return { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: parts.join('\n\n') } };
 };

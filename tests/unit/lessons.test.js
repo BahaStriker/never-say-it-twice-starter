@@ -1,0 +1,130 @@
+'use strict';
+// Job 4 at hook level: a failed command and the fix that followed become a lesson, and the
+// next session is stopped before it makes the same mistake.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const record = require('../../solution/lib/record');
+const lessons = require('../../solution/lib/lessons');
+const { recordedInput, runHook, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
+const { makeFixture, removeFixture, allFiles, findLeaks } = require('../helpers/fixture');
+const secrets = require('../helpers/fake-secrets');
+
+const NPM_ERROR = 'Exit code 1\n\n> fixture-shop@ test\n> node scripts/only-pnpm.js && node --test test/\n\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test';
+
+function setup(t) {
+  const project = makeFixture();
+  const sessions = [];
+  t.after(() => { removeFixture(project); sessions.forEach(removeSession); });
+  const open = () => {
+    const session = newSession();
+    sessions.push(session);
+    const input = (name, change) => recordedInput(name, { project, session, change });
+    return {
+      session,
+      fails: (command, error = NPM_ERROR, env) => runHook('PostToolUseFailure', input('post-bash-failure', { tool_input: { command }, error }), { env }),
+      works: (command) => runHook('PostToolUse', input('post-bash', { tool_input: { command } })),
+      tries: (command) => runHook('PreToolUse', input('pre-bash', { tool_input: { command } })),
+      stateFiles: () => { try { return fs.readdirSync(sessionStateDir(session)).map((n) => path.join(sessionStateDir(session), n)); } catch { return []; } },
+    };
+  };
+  return { project, open };
+}
+const denied = (result) => (result.json && result.json.hookSpecificOutput.permissionDecision === 'deny'
+  ? result.json.hookSpecificOutput.permissionDecisionReason : null);
+
+test('the same thing started another way is recognised; different things are not', () => {
+  const pair = (failed, worked) => lessons.fixes({ command: failed }, worked);
+  assert.ok(pair('npm test', 'pnpm test'));
+  assert.ok(pair('npm run build', 'yarn build'));
+  assert.ok(pair('npm test', 'NODE_ENV=test npm test'));
+  assert.ok(pair('npx jest src', 'cd . && pnpm exec jest src'));
+  assert.ok(pair('pytest -q', 'python3 -m pytest -q'));
+  assert.ok(!pair('npm test', 'npm test'), 'the same command again is not a fix');
+  assert.ok(!pair('npm test', 'pnpm build'));
+  assert.ok(!pair('npm test', 'ls'));
+  assert.ok(!pair('ls missing-dir', 'ls'));
+  const regex = new RegExp(lessons.commandRegex('npm test -- --watch'));
+  for (const hit of ['npm test', 'npm  test --watch', 'cd app && npm test']) assert.ok(regex.test(hit), hit);
+  for (const miss of ['pnpm test', 'npm testing', 'npm run build', 'echo npm test']) assert.ok(!regex.test(miss), miss);
+});
+
+test('job 4: a failure is noted in the session only; the fix that follows becomes a lesson', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  const before = allFiles(project).sort();
+
+  const failed = s.fails('npm test');
+  assert.match(failed.context, /^\[nsit\] `npm test` failed with: ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm\. Run: pnpm test\./);
+  assert.deepStrictEqual(allFiles(project).sort(), before, 'a failure alone writes nothing into the project');
+  assert.strictEqual(s.fails('npm test').stdout, '', 'the same failure is not announced twice');
+
+  assert.strictEqual(s.works('git status').stdout, '', 'an unrelated command is not a fix');
+  const fixed = s.works('pnpm test');
+  assert.match(fixed.context, /^\[nsit\] Lesson kept for later sessions, from the failure and the fix just seen:/);
+
+  const [lesson, ...rest] = record.readAll(project);
+  assert.deepStrictEqual(rest, []);
+  assert.strictEqual(lesson.rule, 'Use `pnpm test`, not `npm test`.');
+  assert.strictEqual(lesson.why, 'The project uses pnpm. `npm test` failed with "ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test" and `pnpm test` worked');
+  assert.deepStrictEqual([lesson.kind, lesson.status, lesson.said_by, lesson.source], ['lesson', 'active', 'observed-failure', 'npm test']);
+  assert.match(lesson.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepStrictEqual(lesson.applies_to, ['all']);
+  assert.match(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), /^- Use `pnpm test`, not `npm test`\. Why: The project uses pnpm\./m);
+
+  assert.strictEqual(s.works('pnpm test').stdout, '', 'the lesson is kept once');
+  assert.strictEqual(record.readAll(project).length, 1);
+});
+
+test('job 4: the next session is stopped before it makes the same mistake, and blocked if it insists', (t) => {
+  const { project, open } = setup(t);
+  const first = open();
+  first.fails('npm test');
+  first.works('pnpm test');
+
+  const next = open();
+  assert.strictEqual(next.tries('pnpm test').stdout, '');
+  const reminder = denied(next.tries('npm test'));
+  assert.match(reminder, /^\[nsit\] Not run: this action goes against a rule of this project\./);
+  assert.ok(reminder.includes('Use `pnpm test`, not `npm test`.') && reminder.includes('The project uses pnpm.'));
+  assert.ok(reminder.includes('Said by a failed command on '), 'says where the lesson came from');
+  assert.match(denied(next.tries('npm test -- --watch')), /^\[nsit\] Blocked\./);
+  assert.strictEqual(record.readAll(project)[0].enforce, 'block');
+});
+
+test('a fix only counts within the next five commands, and routine failures are not noted', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.fails('npm test');
+  for (let i = 0; i < 5; i++) s.works(`echo ${i}`);
+  assert.strictEqual(s.works('pnpm test').stdout, '');
+  assert.deepStrictEqual(record.readAll(project), []);
+
+  const other = open();
+  for (const routine of ['grep -r TODO src', 'ls missing-dir', 'test -f nope.txt', 'git diff --exit-code']) {
+    assert.strictEqual(other.fails(routine, 'Exit code 1').stdout, '', routine);
+  }
+  assert.deepStrictEqual(other.stateFiles(), []);
+});
+
+test('secrets in a failing command, in its output and in the environment are not kept anywhere', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  const env = { MY_SERVICE_TOKEN: secrets.exportedSecret };
+  const command = `API_KEY=${secrets.anthropicKey} npm run deploy -- --token ${secrets.githubToken} --db ${secrets.url()}`;
+  const error = `Exit code 1\nError: request to ${secrets.url()} failed, token ${secrets.envSecret} rejected (${secrets.exportedSecret})\n${secrets.pem()}\nAuthorization: ${secrets.bearer}`;
+  const failed = s.fails(command, error, env);
+  assert.match(failed.context, /^\[nsit\] /);
+  const fixed = runHook('PostToolUse', recordedInput('post-bash', { project, session: s.session,
+    change: { tool_input: { command: command.replace('npm run deploy', 'pnpm run deploy') } } }), { env });
+
+  assert.strictEqual(record.readAll(project).length, 1, 'the lesson was still kept');
+  assert.ok(s.stateFiles().length > 0);
+  assert.deepStrictEqual(findLeaks(project, s.stateFiles()), []);
+  for (const [name, value] of Object.entries(secrets)) {
+    const needle = typeof value === 'function' ? value.call(secrets) : value;
+    assert.ok(!failed.stdout.includes(needle) && !fixed.stdout.includes(needle), `${name} in hook output`);
+  }
+});
