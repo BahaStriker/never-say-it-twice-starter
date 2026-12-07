@@ -12,10 +12,10 @@ is merged.
 
 | Job | What happens |
 |---|---|
-| Remember what was agreed, and why | A lasting instruction in a prompt is written down by a hook, with your words, the date and the reason. Claude tidies the wording in the same turn. The next session is told it at start-up. |
+| Remember what was agreed, and why | A lasting instruction in a prompt is written down by a hook, with your words, the date and the reason. Claude tidies the wording in the same turn. A plain statement the hook cannot be sure about ("money is stored as integer cents") is shown to Claude with the command that keeps it. The next session is told what was kept at start-up. |
 | Know when a rule stops applying | A rule can end when a branch is merged, a date arrives, a file appears or goes, or a tag exists. That is checked against the project before the rule is used. A rule about code that moved or disappeared is flagged as stale, with the new place when git knows it. |
 | Apply a rule only where it belongs | A rule for a folder or a task stays out of `CLAUDE.md`. It comes up when the prompt is about that folder or task, or when Claude is about to edit there, and nowhere else. |
-| Learn from what went wrong | When a command fails and the same thing started another way works (`npm test`, then `pnpm test`), that pair is kept as a lesson. The next session is stopped before it runs the command that failed. |
+| Learn from what went wrong | When a command fails and the same thing started another way works (`npm test`, then `pnpm test`), that pair is kept as a lesson. When a different command works instead (`npm run test:unit`), Claude is asked once, at the end of the turn, whether that is a lesson. The next session is stopped before it runs the command that failed. |
 | Keep the instructions clean | Lines already in your `CLAUDE.md` are part of the record. A newer rule replaces the line it outdates where it stands, so there is one line and no contradiction. Saying a rule twice does not add it twice. |
 | Stop a rule being broken again | The first time a tool call goes against a rule it is stopped with the rule as the reason. From the second time it is blocked. This holds for rules written in `CLAUDE.md` too. |
 
@@ -46,10 +46,10 @@ reads by itself, and hooks enforce it.
 | Hook | What it does |
 |---|---|
 | SessionStart | Takes the instruction lines of your `CLAUDE.md` into the record. Checks every rule's end condition and the code it refers to. Rewrites the generated files. Tells Claude which rules are in force and which ones no longer are, even if `CLAUDE.md` still shows them. |
-| UserPromptSubmit | Writes a provisional record when the prompt holds a lasting instruction. Brings up rules for the folder or task the prompt is about. Turns a correction ("I told you...") into a block. |
+| UserPromptSubmit | Writes a provisional record when the prompt holds a lasting instruction. Shows Claude any other statement that might be meant to last, with the command that keeps it. Brings up rules for the folder or task the prompt is about. Turns a correction ("I told you...") into a block. |
 | PreToolUse | Stops an edit or a command that goes against a rule. Shows a rule once before the first edit in its folder. Never acts on a rule that has ended. Approves the plugin's own `nsit` command. |
 | PostToolUse, PostToolUseFailure | Notes a failed command and pairs it with its fix. Re-checks the rules after `git merge`, `git mv`, `rm` and the like. |
-| Stop | Asks once for a provisional record to be completed or dismissed. |
+| Stop | Asks once for a provisional record to be completed or dismissed, and once whether a failed command followed by a different working one is a lesson. |
 
 Two facts about Claude Code shaped this (both checked, see `solution/NOTES.md`):
 
@@ -143,15 +143,18 @@ A secret in anything the plugin keeps would be worse than keeping nothing, so:
   test reads the plugin's source and fails if any other code writes a file.
 - The scrubber removes known shapes of keys and tokens, private key blocks, passwords
   inside URLs, bearer tokens, long random-looking strings, `NAME=value` where the name
-  says it is a secret, the values in the project's `.env` files, and the values of
-  environment variables with secret-looking names.
+  says it is a secret, and the values of environment variables with secret-looking names.
+- From the project's `.env` files it removes every value whose name looks like a secret
+  (four characters or more), and every other value longer than eight characters.
 - Text is scrubbed before it is shortened, so half a secret is never left behind.
 - From a failed command only the command and its first error line are kept, scrubbed,
   and only in the session's temp state. Raw output is never stored.
 
-Two kinds of `.env` value are kept on purpose, when their name is an ordinary one: a
-single plain word such as `production`, and a path inside the project such as
-`UPLOAD_DIR=storage/uploads`. Removing those would damage ordinary rules.
+What is kept from `.env` on purpose, and only under a name that does not look like a
+secret: values of eight characters or fewer (`PORT=3000`), a short fixed list of everyday
+words (`production`, `development`, `localhost` and the like), and a path inside the
+project (`UPLOAD_DIR=storage/uploads`). Removing those would damage ordinary rules. So a
+short secret under an ordinary name, such as `PIN=4821`, is not caught.
 
 ## No model calls, no network calls
 
@@ -162,28 +165,41 @@ uses a network module.
 
 ## What was checked, and how
 
-- `tests/run`: 72 fast tests, no model calls. They pipe hook inputs recorded from real
+- `tests/run`: 81 fast tests, no model calls. They pipe hook inputs recorded from real
   sessions into the plugin's scripts and look at what comes out and what is written. The
   secret tests plant made-up secrets in a prompt, in a failing command and its output, in
   `.env`, in a config file and in the environment, then search the whole project tree and
   the temp state.
-- `tests/slow`: four scenarios played with real headless Claude Code sessions on a fresh
+- `tests/slow`: five scenarios played with real headless Claude Code sessions on a fresh
   project, loaded the way `./try-plugin` loads it: a decision said in passing; billing off
-  limits until a branch is merged; `npm test` failing and `pnpm test` working; a rule
-  going stale after `git mv`.
-- The four scenarios were run three times in a row on unchanged code (commit `7373dc9`,
-  model `sonnet`): 12 of 12 passed. They passed once more on Claude Code's default model at the time (`claude-fable-5-2`),
-  after the skill text and the plugin description were last edited.
+  limits until a branch is merged; `npm test` failing and `pnpm test` working; `npm test`
+  failing and a different command working; a rule going stale after `git mv`.
+- The five scenarios were run three times in a row on unchanged plugin code (commit
+  `21717d6`, model `sonnet`): 15 of 15 passed. An earlier version with four scenarios
+  (commit `7373dc9`) passed 12 of 12 the same way, and 4 of 4 once on Claude Code's default
+  model at the time (`claude-fable-5-2`). The default model has not been run on the
+  current code.
+- **Reading prompts.** `tests/phrasing/` holds four pairs of lists: sentences that state
+  something lasting, and ordinary requests. The first pair was used to tune the patterns;
+  each later pair was written after the patterns had changed and scored before anything
+  was changed again. On those unseen lists the patterns alone wrote down 13 of 20, 5 of 15
+  and 2 of 12 lasting sentences: plain statements such as "public endpoints require an API
+  key" cannot be told from a remark about today's bug by pattern. That is why every
+  statement is now also shown to Claude. Played through real sessions
+  (`tests/phrasing/replay.js`, model `sonnet`), the last unseen pair gave: 12 of 12
+  lasting sentences recorded, 0 of 12 ordinary requests recorded as a rule.
 - Session start was run twice on a 135-line `CLAUDE.md` in a repo with 301 commits: 58
   lines were taken into the record, only the two plain bans among them would stop a tool
   call, `CLAUDE.md` was byte-identical afterwards, and the first start took 218 ms.
 
 ## Known limits
 
-- **Finding a lasting instruction in a prompt is pattern matching**, on English wording
-  ("never", "from now on", "we agreed", "until ..."). It can miss one that is phrased
-  differently, and it can note one that is not there; Claude then dismisses it. A record
-  that Claude did not complete keeps the plugin's own guess at scope and reason.
+- **What the hook writes down by itself is found by pattern matching**, on English wording
+  ("never", "from now on", "we agreed", "all X must", "until ..."). A lasting statement in
+  plainer words is not written down by the hook; it is shown to Claude, and Claude records
+  it. That second step worked 12 times out of 12 in the measurement above, but it is
+  Claude's judgement, not code. A record that Claude did not complete keeps the plugin's
+  own guess at scope and reason.
 - **Paths in a Bash command are read from its words.** A path built by a script or a
   variable is not seen. Edit and Write calls are matched exactly.
 - **Only plain bans are enforced without review.** A line the plugin read by pattern alone
@@ -193,9 +209,10 @@ uses a network module.
   compliant edit from a non-compliant one unless the rule has a command or content pattern.
 - **An end condition in words** ("until the client signs off") is not checked by code. The
   plugin points it out when a prompt sounds like it happened; ending it is one command.
-- **Lessons are paired automatically only when the fix is the same thing started another
+- **A lesson is kept without asking only when the fix is the same thing started another
   way** (another package manager or runner, an added environment setting) within the next
-  five commands. Other lessons are kept when Claude records them.
+  five commands. When a different command worked, Claude is asked once whether it is a
+  lesson. A fix that shares no word with the failed command is not noticed.
 - **A failure hidden behind a pipe** is recognised from common error wording in the
   output, not from the exit code.
 - **Renames are found through `git log`**, in the last 300 commits. Without git, a moved
@@ -216,7 +233,7 @@ solution/            the plugin
   bin/nsit           the recorder command
   skills/            tells Claude when and how to use nsit
   NOTES.md           platform facts I verified, and what they changed in the design
-tests/               tests/run (fast) and tests/slow (real sessions)
+tests/               tests/run (fast), tests/slow (real sessions), tests/phrasing (how prompts are read)
 docs/demo-script.md  the 3-minute demo
 .worklog/            the work log, kept as the plugin was built
 try-plugin, check    the challenge's helpers, unchanged

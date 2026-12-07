@@ -27,6 +27,19 @@ nsit dismiss <id>
 
 Give only the fields that need improving; the rest stays as guessed. Then carry on with what the user asked.
 
+## When a message tagged `[nsit]` quotes what the user just said
+
+The plugin could not tell by itself whether those statements are meant to last. You can. For each one that
+is a rule, decision, convention, constraint or fact about how this project works, run `nsit record` once, in
+the same turn, with `--said-by user` and their words as `--source`. For a remark about the task at hand (a
+description of today's bug, a one-off request) record nothing.
+
+## When a message tagged `[nsit]` asks whether a failed command is a lesson
+
+A command failed and a different one worked. If that is how this project does it, run the `nsit record
+--kind lesson ...` command the message offers, filling in the reason. If the failure was a one-off, such as
+a bug you then fixed, record nothing.
+
 ## Writing a good record
 
 - `--rule`: one imperative line that still makes sense months later, without "we" or "from now on".

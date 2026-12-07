@@ -134,11 +134,12 @@ hooks only.
    when, quote, scope guess), in case Claude never completes it.
 4. One deliberate difference from the brief I was given for the scrubber: a `.env` value
    longer than 8 characters is removed everywhere, except when its name is ordinary and
-   the value is a single plain word (`production`, `development`, `localhost`) or a path
-   inside the project (`UPLOAD_DIR=storage/uploads`). Removing those would damage ordinary
-   rules and break their globs. A value under a secret-looking name is always removed.
-   In `.env` files the list of secret-looking names is wider than the brief's (it adds
-   `PW`, `AUTH`, `CRED`, `SALT`, `CERT`, `SIGN`, `WEBHOOK`, `ACCESS`).
+   the value is one of a short fixed list of everyday words (`production`, `development`,
+   `localhost` and the like) or a path inside the project (`UPLOAD_DIR=storage/uploads`).
+   Removing those would damage ordinary rules and break their globs. A value under a
+   secret-looking name is always removed. In `.env` files the list of secret-looking
+   names is wider than the brief's (it adds `PW`, `AUTH`, `CRED`, `SALT`, `CERT`, `SIGN`,
+   `WEBHOOK`, `ACCESS`).
 
 Changes made while building, each because a test or a real session showed the need:
 
@@ -175,3 +176,22 @@ Changes made while building, each because a test or a real session showed the ne
     from the recorder and for a lesson alike.
 13. **`depends_on` only holds paths git tracks,** so a build folder that comes and goes
     cannot make a rule stale.
+14. **The decision patterns from the brief were replaced.** Scored on sentences they were
+    not written from, they wrote down 9 of 36 lasting rules and flagged 15 of 36 ordinary
+    requests. The hook now checks, in order: is the sentence about the thing in front of
+    us, does it say it lasts, is it a request for work, is it phrased as a policy. The
+    lists and the scores are in `tests/phrasing/`.
+15. **A second net next to the strict one.** Patterns cannot read "money is stored as
+    integer cents" as a rule. So every statement that is not a question, not about the
+    current task and not a plain request is shown to Claude with the prompt, with the
+    command that would keep it. The hook writes nothing for these. This part does depend
+    on Claude's judgement; the hook only makes sure the question is put every time.
+16. **The Stop hook asks one more thing.** When a command failed and a different command
+    that shares a word with it worked later in the turn, Claude is asked once whether that
+    is a lesson, with the command ready. The brief's design only covered the same command
+    started another way.
+17. **A lesson replaces the line that names the command it failed on,** whatever the
+    lesson's wording, not only when it reads "use X, not Y".
+18. **A condition in words that mentions a merge is checked against the branches that
+    exist now,** so "until the redesign is merged" ends even when it was said before the
+    branch was created.
