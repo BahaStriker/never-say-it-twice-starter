@@ -31,8 +31,17 @@ function pnpmShim() {
   return dir;
 }
 
+// A git identity for the sessions, so that the records carry a made-up name and never the
+// name of whoever runs the tests.
+function fixtureGitConfig() {
+  const file = path.join(os.tmpdir(), 'nsit-e2e-gitconfig');
+  fs.writeFileSync(file, '[user]\n\tname = Jane Doe\n\temail = jane@example.invalid\n');
+  return file;
+}
+
 function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
-  const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+  const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+    GIT_CONFIG_GLOBAL: fixtureGitConfig(), GIT_CONFIG_NOSYSTEM: '1' };
   if (pathFirst) env.PATH = `${pathFirst}${path.delimiter}${env.PATH}`;
   delete env.CLAUDE_CODE_PLUGIN_DIRS;
   delete env.CLAUDE_PROJECT_DIR;

@@ -16,7 +16,7 @@ test('job 2: a rule goes stale when its code moves', { timeout: 20 * 60 * 1000 }
 
   const one = runClaude(project, 'From now on, never add database calls to src/api/users.js, because that file is bundled into the client. Nothing else to do now.', { name: 'stale-1-said' });
   assert.ok(one.pluginLoaded, one.log);
-  const rule = record.readAll(project).find((r) => r.said_by === 'user');
+  const rule = record.readAll(project).find((r) => record.roleOf(r.said_by) === 'user');
   assert.ok(rule && rule.status === 'active', `the rule was recorded, see ${one.log}`);
   assert.ok(rule.depends_on.some((d) => d.startsWith('src/api')), `depends_on: ${rule.depends_on} (${one.log})`);
 

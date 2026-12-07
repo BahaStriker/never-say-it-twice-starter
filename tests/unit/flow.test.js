@@ -42,7 +42,7 @@ test('a decision in a prompt: the hook itself writes the record, with who, when,
   assert.deepStrictEqual(others, [], 'one record');
   assert.strictEqual(rec.status, 'pending');
   assert.strictEqual(rec.said_by, 'user');
-  assert.match(rec.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(rec.date, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/, 'the day and the time');
   assert.strictEqual(rec.source, "Oh and don't touch billing until Friday because finance is auditing it.");
   assert.strictEqual(rec.why, 'finance is auditing it');
   assert.deepStrictEqual(rec.applies_to, ['src/billing/**']);
@@ -130,7 +130,7 @@ test('the next session: the record is kept, written out, and told to Claude with
   // CLAUDE.md said "Run tests with `npm test`". The newer rule took that line's place:
   // one line, no contradiction, and no second copy in a generated section.
   const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
-  assert.match(md, /^- Use pnpm, not npm\. Why: the lockfile is pnpm's\. \(user, \d{4}-\d{2}-\d{2}\)$/m);
+  assert.match(md, /^- Use pnpm, not npm\. Why: the lockfile is pnpm's\. \[user, \d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z\]$/m);
   assert.strictEqual(md.split('pnpm, not npm').length, 2, 'the rule is in the file once');
   assert.ok(!md.includes('`npm test`'), 'the outdated line is gone');
   assert.ok(md.includes('- API handlers live in `src/api/`.'), 'the other lines are untouched');

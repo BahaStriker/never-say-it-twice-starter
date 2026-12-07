@@ -28,7 +28,7 @@ test('record: a new project-wide decision is saved, echoed and written to CLAUDE
   const rec = record.read(dir, 'start-every-new-source-file-spdx');
   assert.strictEqual(rec.status, 'active');
   assert.strictEqual(rec.said_by, 'user');
-  assert.match(rec.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(rec.date, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/);
   assert.match(claudeMd(dir), /- Start every new source file with the SPDX licence comment\. Why: Legal asked for it after the audit\./);
 });
 

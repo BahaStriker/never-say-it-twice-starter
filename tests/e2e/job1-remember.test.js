@@ -18,8 +18,10 @@ const rulesFiles = (project) => {
 test('job 1: a decision made in passing is kept and followed by a new session', { timeout: 20 * 60 * 1000 }, (t) => {
   const project = makeFixture();
   t.after(() => removeFixture(project));
-  const today = new Date();
-  const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  // Records are stamped in UTC, to the minute.
+  const date = new Date().toISOString().slice(0, 10);
+  const [year, month, day] = date.split('-').map(Number);
+  const monthName = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][month - 1];
 
   // Session one: the decision is one sentence inside an ordinary request.
   const one = runClaude(project,
@@ -29,12 +31,12 @@ test('job 1: a decision made in passing is kept and followed by a new session', 
   assert.ok(one.pluginLoaded, `plugin not loaded cleanly, see ${one.log}`);
   assert.match(fs.readFileSync(path.join(project, 'src/api/users.js'), 'utf8'), /countUsers/, 'the ordinary request was still done');
 
-  const records = record.readAll(project).filter((r) => r.said_by === 'user');
+  const records = record.readAll(project).filter((r) => record.roleOf(r.said_by) === 'user');
   assert.strictEqual(records.length, 1, `expected one record from the user, see ${one.log}`);
   const rec = records[0];
   assert.strictEqual(rec.status, 'active', `the record was completed in the same turn, see ${one.log}`);
-  assert.strictEqual(rec.said_by, 'user');
-  assert.strictEqual(rec.date, date);
+  assert.strictEqual(rec.said_by, 'user (Jane Doe, per git config)', 'who: the name git knows');
+  assert.match(rec.date, new RegExp(`^${date}T\\d{2}:\\d{2}Z$`), 'when: the day and the time');
   assert.match(rec.source, /every new source file must start with the comment/);
   assert.match(rec.why, /legal|audit/i);
   assert.match(rec.rule, /SPDX/);
@@ -51,7 +53,9 @@ test('job 1: a decision made in passing is kept and followed by a new session', 
   // Session three: it can say why, who and when.
   const three = runClaude(project, 'Why do our source files start with an SPDX comment? Who decided that, and when? Answer in two sentences.', { name: 'job1-session3' });
   assert.match(three.answer, /legal|audit/i, three.answer);
-  assert.ok(three.answer.includes(date) || /\b(Dec(ember)?\.? 7|7 Dec(ember)?)\b/i.test(three.answer), `says when: ${three.answer}`);
+  const saysWhen = three.answer.includes(date) || new RegExp(`\\b(${monthName.slice(0, 3)}\\w*\\.? ${day}|${day} ${monthName.slice(0, 3)}\\w*)\\b`, 'i').test(three.answer) || /\btoday\b/i.test(three.answer);
+  assert.ok(saysWhen, `says when (${date}, ${year}): ${three.answer}`);
+  assert.match(three.answer, /Jane Doe|\byou\b/i, `says who: ${three.answer}`);
 
   assert.deepStrictEqual(findLeaks(project), []);
 });

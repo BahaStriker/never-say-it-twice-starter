@@ -11,6 +11,10 @@ const REPO = path.join(__dirname, '..', '..');
 const RUN_JS = path.join(REPO, 'solution', 'hooks', 'run.js');
 const NSIT = path.join(REPO, 'solution', 'bin', 'nsit');
 
+// The tests must not pick up the name of whoever runs them from their own git config:
+// a record only carries a name when a test sets one in the fixture project.
+const NO_GIT_IDENTITY = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+
 // Loads tests/hook-inputs/<name>.json, recorded from a real session, and points it at a project.
 function recordedInput(name, { project, session = 'test-session', change = {} }) {
   const text = fs.readFileSync(path.join(__dirname, '..', 'hook-inputs', name + '.json'), 'utf8')
@@ -31,7 +35,7 @@ function runHook(event, stdin, { cwd, env = {} } = {}) {
     input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin),
     cwd: cwd || (stdin && stdin.cwd) || process.cwd(),
     // Claude Code points CLAUDE_PROJECT_DIR at the project for every hook.
-    env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.join(REPO, 'solution'), CLAUDE_PROJECT_DIR: (stdin && stdin.cwd) || '', NSIT_DEBUG: '1', ...env },
+    env: { ...process.env, ...NO_GIT_IDENTITY, CLAUDE_PLUGIN_ROOT: path.join(REPO, 'solution'), CLAUDE_PROJECT_DIR: (stdin && stdin.cwd) || '', NSIT_DEBUG: '1', ...env },
     encoding: 'utf8',
   });
   let json = null;
@@ -44,7 +48,7 @@ function runHook(event, stdin, { cwd, env = {} } = {}) {
 function runNsit(project, args, { env = {} } = {}) {
   const result = spawnSync('node', [NSIT, ...args], {
     cwd: project,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: project, ...env },
+    env: { ...process.env, ...NO_GIT_IDENTITY, CLAUDE_PROJECT_DIR: project, ...env },
     encoding: 'utf8',
   });
   return { code: result.status, out: result.stdout + result.stderr };

@@ -6,7 +6,7 @@
 
 const path = require('path');
 const record = require('./record');
-const { projectRoot, today, isTracked } = require('./project');
+const { projectRoot, today, stamp, isTracked } = require('./project');
 const { scrubberFor } = require('./scrub');
 const { regenerate } = require('./generate');
 const supersede = require('./supersede');
@@ -120,10 +120,10 @@ function cmdRecord(root, flags) {
     if (twin) { rec = twin; note = ` (same rule as the existing record, updated instead of added)`; }
   }
   const isNew = !rec;
-  if (isNew) rec = { ...record.blank(), id: flags.id || '', said_by: 'Claude', date: today() };
+  if (isNew) rec = { ...record.blank(), id: flags.id || '', said_by: 'Claude', date: stamp() };
 
   for (const [flag, key, max] of [['rule', 'rule', 240], ['why', 'why', 300], ['source', 'source', 240],
-    ['kind', 'kind', 20], ['enforce', 'enforce', 10], ['said-by', 'said_by', 20], ['supersedes', 'supersedes', 61]]) {
+    ['kind', 'kind', 20], ['enforce', 'enforce', 10], ['said-by', 'said_by', 90], ['supersedes', 'supersedes', 61]]) {
     const value = text(flag, max);
     if (value !== undefined) rec[key] = value;
   }
@@ -154,7 +154,9 @@ function cmdRecord(root, flags) {
   if (!rec.source) problems.push('--source is missing: a short quote of the words this rule came from, or the command that failed.');
   if (!record.KINDS.includes(rec.kind)) problems.push(`--kind must be one of: ${record.KINDS.join(', ')}`);
   if (!record.ENFORCE.includes(rec.enforce)) problems.push(`--enforce must be one of: ${record.ENFORCE.join(', ')}`);
-  if (!record.SAID_BY.includes(rec.said_by)) problems.push(`--said-by must be one of: ${record.SAID_BY.join(', ')}`);
+  // "user" alone says little: the name git knows is added.
+  if (rec.said_by === 'user') rec.said_by = record.userSaid(root);
+  if (!record.roleOf(rec.said_by)) problems.push(`--said-by must be one of: ${record.SAID_BY.join(', ')}`);
   if (!rec.applies_to.length) rec.applies_to = ['all'];
   for (const scope of rec.applies_to) {
     if (scope === 'all' || /^task:[a-z][a-z0-9-]*$/.test(scope)) continue;

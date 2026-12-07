@@ -17,7 +17,7 @@ const record = require('../record');
 const state = require('../state');
 const conditions = require('../conditions');
 const glob = require('../glob');
-const { projectRoot, today } = require('../project');
+const { projectRoot, stamp } = require('../project');
 const { scrubberFor } = require('../scrub');
 const { TASKS, ownWords, decisionSentences, maybeSentences, guessFields, pathsIn } = require('../detect');
 const { isProjectWide } = require('../generate');
@@ -98,7 +98,7 @@ module.exports = function userPromptSubmit(input) {
       const rec = record.write(root, {
         ...record.blank(), ...guess,
         id: record.makeId(guess.rule, all.map((r) => r.id)),
-        status: 'pending', said_by: 'user', date: today(), source,
+        status: 'pending', said_by: record.userSaid(root), date: stamp(), source,
       });
       session.pending = [rec.id];
       session.shown.push(rec.id); // Claude is reading it right now

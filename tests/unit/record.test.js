@@ -146,12 +146,12 @@ test('regenerate: project-wide rules go to CLAUDE.md, folder rules to .claude/ru
   const md = fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
   assert.ok(md.startsWith(own), "the project's own lines are untouched");
   const section = md.slice(md.indexOf(START));
-  assert.match(section, /^- Use pnpm, not npm\. Why: The lockfile is pnpm's\. \(user, 2026-12-07\)$/m);
+  assert.match(section, /^- Use pnpm, not npm\. Why: The lockfile is pnpm's\. \[user, 2026-12-07\]$/m);
   for (const absent of ['src/billing', 'runInBand', 'ended rule', 'pending rule']) assert.ok(!section.includes(absent), absent);
 
   const rules = fs.readFileSync(path.join(dir, '.claude', 'rules', 'nsit-src-billing.md'), 'utf8');
   assert.ok(rules.startsWith('---\npaths:\n  - "src/billing/**"\n---\n'));
-  assert.match(rules, /^- Do not edit files in src\/billing\/\. Why: .* Until the branch `checkout-redesign` is merged\. \(user, 2026-12-07\)$/m);
+  assert.match(rules, /^- Do not edit files in src\/billing\/\. Why: .* Until the branch `checkout-redesign` is merged\. \[user, 2026-12-07\]$/m);
   assert.ok(!rules.includes('pnpm'));
 
   assert.deepStrictEqual(regenerate(dir), [], 'a second run changes nothing');

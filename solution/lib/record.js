@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { memoryDir } = require('./project');
+const { memoryDir, gitUserName } = require('./project');
 const { safeWrite } = require('./safe-write');
 
 const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
@@ -14,7 +14,14 @@ const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
 //   never written out or enforced, dropped after two sessions.
 const STATUSES = ['pending', 'unconfirmed', 'active', 'ended', 'stale', 'superseded'];
 const ENFORCE = ['remind', 'block'];
+// Who a rule came from. For the user the name git knows is added, because "user" alone
+// says little: "user (Jane Doe, per git config)".
 const SAID_BY = ['user', 'CLAUDE.md', 'observed-failure', 'Claude'];
+const roleOf = (saidBy) => SAID_BY.find((role) => saidBy === role || String(saidBy).startsWith(`${role} (`)) || null;
+function userSaid(root) {
+  const name = gitUserName(root);
+  return name ? `user (${name}, per git config)` : 'user';
+}
 
 // Front matter keys, in the order they are written.
 const KEYS = ['id', 'rule', 'why', 'kind', 'status', 'enforce', 'said_by', 'date', 'source', 'origin', 'origin_line',
@@ -111,9 +118,12 @@ function endWords(predicate) {
 }
 
 function sourceWords(rec) {
-  const who = rec.said_by === 'CLAUDE.md' && rec.origin ? `the project's own ${rec.origin}` : WHO[rec.said_by] || rec.said_by;
+  let who = WHO[rec.said_by] || rec.said_by;
+  if (rec.said_by === 'CLAUDE.md' && rec.origin) who = `the project's own ${rec.origin}`;
+  if (roleOf(rec.said_by) === 'user') who = `the ${rec.said_by}`;
   // For a line taken from CLAUDE.md the rule is the quote; saying it twice helps nobody.
-  const quote = rec.source && rec.source !== rec.rule ? `: "${rec.source.replace(/[.\s]+$/, '')}"` : '';
+  const repeatsTheLine = rec.said_by === 'CLAUDE.md' && rec.source === rec.rule;
+  const quote = rec.source && !repeatsTheLine ? `: "${rec.source.replace(/[.\s]+$/, '')}"` : '';
   return `${who} on ${rec.date}${quote}`;
 }
 
@@ -138,7 +148,7 @@ function oneLine(rec) {
   const rule = rec.rule.replace(/\s+/g, ' ').trim();
   const why = rec.why ? ` Why: ${rec.why.replace(/\s+/g, ' ').trim().replace(/[.]+$/, '')}.` : '';
   const until = rec.ends_when.length ? ` Until ${rec.ends_when.map(endWords).join(', or ')}.` : '';
-  return `- ${/[.!]$/.test(rule) ? rule : rule + '.'}${why}${until} (${rec.said_by}, ${rec.date})`;
+  return `- ${/[.!]$/.test(rule) ? rule : rule + '.'}${why}${until} [${rec.said_by}, ${rec.date}]`;
 }
 
 // --- Files --------------------------------------------------------------------------
@@ -184,6 +194,6 @@ function makeId(text, taken = []) {
 }
 
 module.exports = {
-  KINDS, STATUSES, ENFORCE, SAID_BY, blank, serialize, parse, describe, oneLine, scopeWords, endWords,
+  KINDS, STATUSES, ENFORCE, SAID_BY, roleOf, userSaid, blank, serialize, parse, describe, oneLine, scopeWords, endWords,
   sourceWords, readAll, read, write, remove, makeId, fileFor,
 };

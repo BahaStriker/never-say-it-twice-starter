@@ -82,7 +82,7 @@ test('job 4: a failure is noted in the session only; the fix that follows become
   assert.strictEqual(lesson.rule, 'Use `pnpm test`, not `npm test`.');
   assert.strictEqual(lesson.why, 'The project uses pnpm. `npm test` failed with "ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test" and `pnpm test` worked');
   assert.deepStrictEqual([lesson.kind, lesson.status, lesson.said_by, lesson.source], ['lesson', 'active', 'observed-failure', 'npm test']);
-  assert.match(lesson.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(lesson.date, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/);
   assert.deepStrictEqual(lesson.applies_to, ['all']);
   assert.match(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), /^- Use `pnpm test`, not `npm test`\. Why: The project uses pnpm\./m);
 

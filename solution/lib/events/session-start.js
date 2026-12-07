@@ -29,7 +29,7 @@ module.exports = function sessionStart(input) {
   if (input.source !== 'compact') {
     for (const rec of records) {
       if (rec.status === 'pending') {
-        if (rec.said_by === 'user' && leavesNoDoubt(rec.source)) promoted.push(record.write(root, { ...rec, status: 'active' }));
+        if (record.roleOf(rec.said_by) === 'user' && leavesNoDoubt(rec.source)) promoted.push(record.write(root, { ...rec, status: 'active' }));
         else unconfirmed.push(record.write(root, { ...rec, status: 'unconfirmed', asked: 1 }));
       } else if (rec.status === 'unconfirmed') {
         if (rec.asked >= 2) record.remove(root, rec.id);

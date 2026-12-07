@@ -5,7 +5,7 @@
 // the lesson: "Use `pnpm test`, not `npm test`".
 
 const record = require('./record');
-const { today } = require('./project');
+const { stamp } = require('./project');
 
 const WINDOW = 5; // how many Bash calls later a fix still counts
 
@@ -200,7 +200,7 @@ function lessonFrom(failure, worked, taken) {
     kind: 'lesson',
     status: 'active',
     said_by: 'observed-failure',
-    date: today(),
+    date: stamp(),
     source: failed,
     applies_to: ['all'],
     trigger: { tools: ['Bash'], command_regex: commandRegex(failed) },
@@ -226,7 +226,7 @@ function chainLesson(family, failures, worked, taken) {
     kind: 'lesson',
     status: 'pending',
     said_by: 'observed-failure',
-    date: today(),
+    date: stamp(),
     source: first,
     applies_to: ['all'],
     // Recognised by the forms that are known to fail, and by nothing else.

@@ -54,6 +54,14 @@ function isoDate(date) {
 }
 const today = () => isoDate(now());
 
+// The moment something was said or seen, to the minute, in UTC: 2026-12-07T21:40Z.
+const stamp = () => now().toISOString().slice(0, 16) + 'Z';
+
+// The name git has for whoever is working here, or '' when it has none.
+function gitUserName(root) {
+  return (git(root, ['config', 'user.name']) || '').replace(/[\r\n"()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
 // The path as the project sees it: relative, with forward slashes. Null when outside the project.
 function relative(root, file) {
   const rel = path.relative(root, real(path.resolve(root, file)));
@@ -86,4 +94,4 @@ function isTracked(root, rel) {
   return tracked ? tracked.has(clean) : fs.existsSync(path.join(root, clean));
 }
 
-module.exports = { isTracked, projectRoot, memoryDir, sessionDir, git, now, today, isoDate, relative, real };
+module.exports = { isTracked, projectRoot, memoryDir, sessionDir, git, gitUserName, now, today, stamp, isoDate, relative, real };

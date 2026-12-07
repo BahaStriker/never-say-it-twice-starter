@@ -69,7 +69,7 @@ test('job 5: the lesson from a failed command replaces the wrong line where it s
     '',
     'A small shop backend.',
     '',
-    `- Use \`pnpm test\`, not \`npm test\`. Why: The project uses pnpm. \`npm test\` failed with "ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test" and \`pnpm test\` worked. (observed-failure, ${record.readAll(project).find((r) => r.kind === 'lesson').date})`,
+    `- Use \`pnpm test\`, not \`npm test\`. Why: The project uses pnpm. \`npm test\` failed with "ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test" and \`pnpm test\` worked. [observed-failure, ${record.readAll(project).find((r) => r.kind === 'lesson').date}]`,
     '- API handlers live in `src/api/`.',
     '',
   ]);
@@ -91,13 +91,13 @@ test('job 5: a decision recorded with nsit replaces the line it contradicts; a n
   const saved = runNsit(project, ['record', '--rule', 'Use pnpm, not npm.', '--why', "The lockfile is pnpm's.", '--source', 'we use pnpm here', '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(saved.code, 0, saved.out);
   assert.match(saved.out, /replaces: run-tests-npm-test \("Run tests with `npm test`\."\), whose line in CLAUDE\.md was rewritten in place/);
-  assert.ok(md().includes("\n- Use pnpm, not npm. Why: The lockfile is pnpm's. (user, "));
+  assert.ok(md().includes("\n- Use pnpm, not npm. Why: The lockfile is pnpm's. [user, "));
   assert.ok(!md().includes('`npm test`') && !md().includes('never-say-it-twice:start'));
 
   const named = runNsit(project, ['record', '--rule', 'Put HTTP handlers in src/http/.', '--why', 'The api folder is being split.', '--source', 'handlers go in src/http now',
     '--said-by', 'user', '--kind', 'decision', '--project-wide', '--supersedes', 'api-handlers-live-src-api']);
   assert.strictEqual(named.code, 0, named.out);
-  assert.ok(md().includes('\n- Put HTTP handlers in src/http/. Why: The api folder is being split. (user, '));
+  assert.ok(md().includes('\n- Put HTTP handlers in src/http/. Why: The api folder is being split. [user, '));
   assert.ok(!md().includes('API handlers live in'));
   assert.strictEqual(md().split('\n').filter((l) => l.startsWith('- ')).length, 2, 'still two instruction lines');
 
@@ -190,7 +190,7 @@ test('job 5: "use X, not Y" corrects every line that says to use Y, and deletes 
   const saved = runNsit(project, ['record', '--rule', 'Use pnpm, not npm.', '--why', "The lockfile is pnpm's.", '--source', 'we use pnpm here', '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(saved.code, 0, saved.out);
   assert.deepStrictEqual(md().split('\n').slice(2, 5), [
-    `- Use pnpm, not npm. Why: The lockfile is pnpm's. (user, ${record.read(project, 'use-pnpm-not-npm').date})`,
+    `- Use pnpm, not npm. Why: The lockfile is pnpm's. [user, ${record.read(project, 'use-pnpm-not-npm').date}]`,
     '- Build with `pnpm run build` before a release.',
     '- The npm registry mirror is documented in `scripts/only-pnpm.js`.',
   ]);
