@@ -3,7 +3,7 @@
 # fresh fixture project with only this plugin loaded, so they use your Claude usage.
 #   tests/slow           all scenarios
 #   tests/slow job1      only files whose name contains "job1"
-# NSIT_E2E_MODEL picks the model (default: sonnet). Raw output of every run is kept in
+# NSIT_E2E_MODEL picks the model: sonnet when unset, "default" for Claude Code's own default. Raw output of every run is kept in
 # $TMPDIR/nsit-e2e-logs.
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -36,8 +36,13 @@ Give only the fields that need improving; the rest stays as guessed. Then carry 
   `task:migrations`, `task:commits`, `task:pushes`, `task:deploys`), or `all`. A rule about one folder must not be `all`.
 - `--kind`: `prohibition` (never do X), `convention` (do it this way), `decision` (a choice that was made),
   `lesson` (what a failure taught).
-- A prohibition or convention for the whole project needs a way to be recognised in a tool call:
-  `--command-regex '(^|[;&|] *)npm\b'`, `--content-regex`, or `--path-glob`.
+- How the rule is enforced follows from how it is recognised:
+  - a `prohibition` for a folder (`--applies-to "src/billing/**"`) stops every edit there;
+  - a command pattern with `--applies-to all` (`--command-regex '(^|[;&|] *)npm\b'`) stops every command that matches;
+  - a `convention` for a folder, and any rule for a task (`--applies-to task:tests`), is shown once per session
+    before the first edit or command there, and never blocks.
+- A prohibition or convention for the whole project needs a way to be recognised in a tool call: `--command-regex`,
+  `--content-regex`, or `--path-glob "**/*.ext"`. Keep the scope as the user meant it; do not narrow it to get past this.
 - `--ends-when`: when the rule stops applying, if the user said so: `branch-merged:<name>`, `date:YYYY-MM-DD`,
   `file-exists:<path>`, `file-missing:<path>`, `tag:<name>`, or `"prose:<their words>"` when none of these fits.
 - `--supersedes <id>`: when the new rule replaces an older one, so there is one line and no contradiction.

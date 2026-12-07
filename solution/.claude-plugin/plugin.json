@@ -1,5 +1,8 @@
 {
   "name": "never-say-it-twice",
   "version": "0.1.0",
-  "description": "My entry for the Never say it twice challenge."
+  "description": "A project memory for Claude Code: remembers what was agreed and why, knows when a rule ends or goes stale, applies it only where it belongs, learns from failed commands, keeps CLAUDE.md clean, and blocks a rule from being broken twice.",
+  "author": {
+    "name": "BahaStriker"
+  }
 }

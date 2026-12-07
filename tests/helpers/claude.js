@@ -41,7 +41,8 @@ function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync('claude', [
     '-p', prompt,
-    '--model', MODEL,
+    // NSIT_E2E_MODEL=default leaves the choice to Claude Code, as a person's session would.
+    ...(MODEL === 'default' ? [] : ['--model', MODEL]),
     '--setting-sources', 'project,local',
     '--plugin-dir', SOLUTION,
     '--permission-mode', 'acceptEdits',

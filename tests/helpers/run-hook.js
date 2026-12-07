@@ -50,10 +50,16 @@ function runNsit(project, args, { env = {} } = {}) {
   return { code: result.status, out: result.stdout + result.stderr };
 }
 
-// A session id no other test uses, and a way to clean up its temp state.
+// A session id no other test uses. Its temp state is removed when the test file is done.
 let counter = 0;
-const newSession = () => `test-${process.pid}-${Date.now()}-${++counter}`;
+const made = [];
 const sessionStateDir = (session) => path.join(os.tmpdir(), 'nsit-' + session);
 const removeSession = (session) => fs.rmSync(sessionStateDir(session), { recursive: true, force: true });
+const newSession = () => {
+  const session = `test-${process.pid}-${Date.now()}-${++counter}`;
+  made.push(session);
+  return session;
+};
+process.on('exit', () => made.forEach(removeSession));
 
 module.exports = { recordedInput, runHook, runNsit, newSession, sessionStateDir, removeSession, REPO, RUN_JS, NSIT };
