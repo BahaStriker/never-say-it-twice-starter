@@ -209,7 +209,7 @@ uses a network module.
 
 ## What was checked, and how
 
-- **Fast tests** (`tests/run`): 125 tests, no model calls. They pipe hook inputs recorded
+- **Fast tests** (`tests/run`): 127 tests, no model calls. They pipe hook inputs recorded
   from real sessions into the plugin's scripts and look at what comes out and what is
   written. The secret tests plant made-up secrets in a prompt, in a failing command and
   its output, in `.env`, in a config file and in the environment, then search the whole
@@ -221,22 +221,32 @@ uses a network module.
   rule going stale after `git mv`; a Python project where no command fails with an exit
   code (`python3 -m unittest discover` runs 0 tests and exits 0); and a make project
   whose `CLAUDE.md` names a test command that does not work.
-- **Three tries in a row on unchanged plugin code** (commit `3fa191d`):
-  with `sonnet` 21 of 21 passed, with Claude Code's default model at the time
-  (`claude-fable-5-2`) 21 of 21 passed.
-  The runs before that were not all clean, and each miss was a real fault that is now
+- **Three tries in a row on unchanged plugin code** (commit `2e21d53`, on a frozen copy of
+  it): with `sonnet` 21 of 21 passed, with Claude Code's default model at the time
+  (`claude-fable-5-2`, read from the sessions' own logs) 21 of 21 passed. The commit
+  before it, `3fa191d`, gave the same on both.
+  The runs before those were not all clean, and each miss was a real fault that is now
   fixed and covered by a fast test: 20 of 21 on `2ec3cbb` (the recorder refused the very
   command the hook offered for a lesson), 6 of 7 twice on `43e4640` (a fix of mine made
   "don't touch anything in src/billing" look like a one-off remark), 20 of 21 on `38c9d64`
   (two attempts in one command line were not told apart).
 - **Wording** (`tests/wording/corpus.txt`, `tests/unit/wording.test.js`): 36 labelled
-  sentences, 24 that should be recorded or asked about and 12 that must not become a rule;
-  24 of them are a reviewer's, 12 are mine in another style (terse, lower case, typos).
-  Of the 24: 18 are written down by the hook and 6 are shown to Claude, none is missed.
-  Of the 12: none is written down, 1 is shown. `tests/phrasing/` holds four more pairs of
-  lists written before the patterns were last changed; on the last of them, played
-  through real sessions, 12 of 12 lasting statements were recorded and none of the 12
-  ordinary requests was.
+  sentences, 24 that should be recorded or asked about (R) and 12 that must not become a
+  rule (N); 24 of them are a reviewer's, 12 are mine in another style (terse, lower case,
+  typos). What the hook does by itself: of the 24 R, 18 are written down and 6 are shown
+  to Claude, none is missed; of the 12 N, none is written down and 1 is shown.
+  Played through real sessions, one sentence per session after an ordinary request
+  (`tests/phrasing/replay.js`, commit `2e21d53`, `sonnet`): 24 of 24 R sentences ended up
+  in the record, and 0 of 12 N sentences became a rule. `tests/phrasing/` holds four
+  more pairs of lists; on the last pair, which the patterns were never tuned on, 12 of 12
+  lasting statements were recorded and 0 of 12 ordinary requests became a rule. In 4 of
+  those 24 "must not" sessions a lesson about how to run the tests was kept, rightly:
+  the remark ("always the same error, look at the logs") made Claude run them.
+- **A check on the filters themselves.** A reviewer's list of plain rules that share
+  words with one-off remarks ("Never break the public API.", "The API always returns
+  JSON.", "This file is generated, never edit it by hand.") showed that three filters I
+  had added swallowed all of them. They are in the fast suite now, next to the remarks
+  they must not be confused with.
 - **A real project that is not JavaScript.** The plugin was tried through `./try-plugin`
   on a clone of the public `modelcontextprotocol/python-sdk` repo (Python, 1,726 files;
   its `CLAUDE.md` is one line, `@AGENTS.md`, with 166 lines of instructions behind it),

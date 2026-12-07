@@ -67,11 +67,17 @@ async function main() {
     while (queue.length) results.push(await play(queue.shift()));
   }));
   results.sort((a, b) => sentences.indexOf(a.sentence) - sentences.indexOf(b.sentence));
+  // A rule that came from the sentence, as opposed to a lesson from a command that failed
+  // while Claude did what the sentence asked ("tests are failing, see why").
+  const asRule = (r) => r.kept.filter((k) => !k.said_by.startsWith('observed-failure'));
   for (const r of results) {
     const kept = r.kept.map((k) => `${k.status}, ${k.said_by}: ${k.rule}`).join(' || ') || '-';
-    console.log(`${r.kept.length ? 'KEPT    ' : 'not kept'} [${r.hook}] ${r.sentence}\n           ${kept}`);
+    const label = asRule(r).length ? 'RULE    ' : r.kept.length ? 'lesson  ' : 'nothing ';
+    console.log(`${label} [${r.hook}] ${r.sentence}\n           ${kept}`);
   }
-  console.log(`\n${results.filter((r) => r.kept.length).length} of ${results.length} kept (model: ${MODEL})`);
+  const rules = results.filter((r) => asRule(r).length).length;
+  const lessons = results.filter((r) => !asRule(r).length && r.kept.length).length;
+  console.log(`\n${rules} of ${results.length} recorded as a rule${lessons ? `; in ${lessons} more, a lesson from a failed command was kept` : ''} (model: ${MODEL})`);
 }
 
 main();
