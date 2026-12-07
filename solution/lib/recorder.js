@@ -10,7 +10,7 @@ const { projectRoot, today, isTracked } = require('./project');
 const { scrubberFor } = require('./scrub');
 const { regenerate } = require('./generate');
 const supersede = require('./supersede');
-const { TASKS, pathsIn, guessEnd } = require('./detect');
+const { TASKS, pathsIn, guessEnd, bansChanging } = require('./detect');
 
 // The flags each command takes. `true` marks a flag without a value.
 const FLAGS = {
@@ -203,11 +203,15 @@ function show(rec) {
   const t = rec.trigger || {};
   const trigger = [t.tools && t.tools.join('/'), t.path_glob && `path ${t.path_glob}`, t.command_regex && `command /${t.command_regex}/`,
     t.content_regex && `content /${t.content_regex}/`].filter(Boolean).join(', ');
+  // What will happen when a tool call is recognised, so nobody is surprised by a block.
+  let effect = '';
+  if (t.command_regex || t.content_regex) effect = rec.applies_to.some((a) => a.startsWith('task:')) ? 'shown once per session when the task comes up' : 'a matching call is stopped';
+  else if (t.path_glob) effect = rec.kind === 'prohibition' && bansChanging(rec) ? 'every change there is stopped' : 'shown once per session before the first change there';
   return [
     `  rule: ${rec.rule}`,
     `  why: ${rec.why || '(none given)'}`,
     `  said by: ${record.sourceWords(rec)}`,
-    `  kind: ${rec.kind}; applies to: ${rec.applies_to.join(', ')}${trigger ? `; recognised by: ${trigger}` : ''}`,
+    `  kind: ${rec.kind}; applies to: ${rec.applies_to.join(', ')}${trigger ? `; recognised by: ${trigger}` : ''}${effect ? ` (${effect})` : ''}`,
     rec.ends_when.length ? `  ends when: ${rec.ends_when.join(', ')}` : null,
     rec.ended_reason ? `  ${rec.status}: ${rec.ended_reason}` : null,
   ].filter(Boolean);

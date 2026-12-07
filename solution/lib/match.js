@@ -8,6 +8,7 @@
 const path = require('path');
 const glob = require('./glob');
 const { relative } = require('./project');
+const { bansChanging } = require('./detect');
 
 // A shell command that changes files, as far as its words show.
 const CHANGES_FILES = /(^|[;&|]\s*|\bxargs\s+|\bsudo\s+)(rm|mv|cp|touch|mkdir|rmdir|chmod|chown|truncate|tee|dd|ln|patch|install)\b|\bsed\s+(-[a-zA-Z]*i|--in-place)|\bperl\s+-[a-zA-Z]*i|\bgit\s+(mv|rm|checkout|restore|apply|stash|clean|reset)\b|>/;
@@ -30,6 +31,12 @@ function pathsInCommand(command, cwd, root) {
   }
   return [...found];
 }
+
+// Is any change in the rule's folder against it? Only when the rule bans changing that
+// folder ("never edit src/billing"). A prohibition about something else that happens to
+// live there ("never add a dependency to src/mcp") is brought up before the first edit
+// instead, and Claude decides whether the edit goes against it.
+const breaksByBeingThere = (rec) => rec.kind === 'prohibition' && bansChanging(rec);
 
 function test(regex, text) {
   try { return new RegExp(regex).test(text); } catch { return false; }
@@ -57,7 +64,7 @@ function touches(rec, input, root) {
       ...(Array.isArray(toolInput.edits) ? toolInput.edits.map((e) => e.new_string) : [])].filter(Boolean).join('\n');
     if (trigger.content_regex) return test(trigger.content_regex, content) ? 'breaks' : null;
     if (!globs.length) return null; // a rule recognised by commands only
-    return rec.kind === 'prohibition' ? 'breaks' : 'moment';
+    return breaksByBeingThere(rec) ? 'breaks' : 'moment';
   }
 
   if (input.tool_name === 'Bash') {
@@ -73,7 +80,7 @@ function touches(rec, input, root) {
     if (trigger.content_regex || !globs.length) return null;
     if (!CHANGES_FILES.test(command)) return null;
     if (!pathsInCommand(command, cwd, root).some((rel) => glob.matches(globs, rel))) return null;
-    return rec.kind === 'prohibition' ? 'breaks' : 'moment';
+    return breaksByBeingThere(rec) ? 'breaks' : 'moment';
   }
   return null;
 }

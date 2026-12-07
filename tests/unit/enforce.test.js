@@ -304,3 +304,20 @@ test('job 2: "until the redesign is merged", said before the branch existed, end
   assert.strictEqual(rec.status, 'ended');
   assert.match(rec.ended_reason, /^the branch `feature\/checkout-redesign` was merged, which is what "the redesign is merged" was waiting for/);
 });
+
+test('a prohibition about something that lives in a folder does not freeze the folder', (t) => {
+  const { project, open } = setup(t);
+  const saved = runNsit(project, ['record', '--rule', 'Never add a new runtime dependency to src/api without maintainer sign-off.',
+    '--why', 'Every dependency widens the supply chain.', '--source', 'we never add a new runtime dependency to src/api without a maintainer signing off',
+    '--said-by', 'user', '--kind', 'prohibition', '--applies-to', 'src/api/**']);
+  assert.strictEqual(saved.code, 0, saved.out);
+  assert.match(saved.out, /\(shown once per session before the first change there\)/);
+  const s = open();
+  assert.match(denied(s.edit('src/api/users.js')), /^\[nsit\] Not run yet: a rule of this project applies here\. It is shown once per session\./);
+  assert.strictEqual(s.edit('src/api/users.js').stdout, '', 'the edit itself is not against the rule');
+  assert.strictEqual(record.readAll(project)[0].broken_count, 0);
+
+  const frozen = runNsit(project, ['record', '--rule', 'Do not edit files in src/billing/.', '--why', 'Finance is auditing billing.',
+    '--source', 'hands off billing', '--said-by', 'user', '--kind', 'prohibition', '--applies-to', 'src/billing/**']);
+  assert.match(frozen.out, /\(every change there is stopped\)/);
+});

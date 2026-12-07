@@ -87,7 +87,13 @@ const CONVENTION = /\b(always|from now on|going forward|use\b.*\b(?:not|instead 
 //   - a ban on changing something: "never edit src/billing", "leave X alone", "X is off limits"
 //   - a ban on running something: "never run `git push --force`"
 const NOT = "(?:never|do not|don't|dont|must not|should not|shouldn't|stop)";
-const BAN_ON_CHANGING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:hand-)?(?:edit|touch|modify|change|alter|update|delete|remove|rename|move|rewrite|refactor|write to|editing|touching|modifying|changing)\\b|\\bleave\\b.*\\balone\\b|\\b(?:is|are|stays?) off[- ]limits\\b|^hands off\\b|^stay out of\\b`, 'i');
+const BAN_ON_CHANGING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:hand-)?(?:edit|touch|modify|change|alter|update|delete|remove|rename|move|rewrite|refactor|write to|editing|touching|modifying|changing)\\b|\\bleave\\b.*\\balone\\b|\\b(?:is|are|stays?) off[- ]limits\\b|^hands off\\b|^(?:stay|keep) out of\\b|\\b(?:is|are) frozen\\b`, 'i');
+
+// Does the rule ban changing the place it is about? "Never edit src/billing" does.
+// "Never add a dependency to src/mcp" does not: most edits there have nothing to do with it.
+function bansChanging(rec) {
+  return [rec.rule, rec.source].some((text) => BAN_ON_CHANGING.test(String(text || '').replace(LEAD_IN, '').trim()));
+}
 const BAN_ON_RUNNING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:run|use|execute|call|running|using)\\b|^\\W*(?:forbidden|banned|not allowed)\\b`, 'i');
 
 // A task named in words, and the commands that belong to it.
@@ -274,4 +280,4 @@ function guessFields(sentence, root) {
   return fields;
 }
 
-module.exports = { isLasting, mayBeLasting, maybeSentences, TASKS, ownWords, decisionSentences, pathsIn, commandsIn, exactCommandRegex, guessEnd, guessWhy, guessFields };
+module.exports = { bansChanging, isLasting, mayBeLasting, maybeSentences, TASKS, ownWords, decisionSentences, pathsIn, commandsIn, exactCommandRegex, guessEnd, guessWhy, guessFields };
