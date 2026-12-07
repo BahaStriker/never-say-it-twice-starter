@@ -246,3 +246,22 @@ test('the command the hook offers for a lesson is accepted as offered, also when
   assert.deepStrictEqual([saved.status, saved.applies_to], ['active', ['all']], 'kept as it was noted: for the whole project');
   assert.ok(saved.trigger.command_regex && !saved.trigger.path_glob, 'still recognised by the failing command, not by a path');
 });
+
+test('two attempts in one line: the one that failed and the one that worked are told apart', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.ran('python3 -m unittest discover -v 2>&1 | tail -40', NO_TESTS);
+  // As a real session wrote it: a failing attempt and the working one, separated by `echo ---`.
+  const both = s.ran('python3 -m unittest discover -v -s tests -t . 2>&1 | tail -30; echo ---; PYTHONPATH=src python3 -m unittest discover -v -s tests 2>&1 | tail -30',
+    'Traceback (most recent call last):\n  File "runpy.py", line 197, in _run_module_as_main\nImportError: Start directory is not importable: \'tests\'\n---\ntest_adds_up (test_total.TotalTest) ... ok\n\n' + ONE_TEST);
+  assert.match(both.context, /^\[nsit\] Noted from this turn, as a possible lesson for later sessions:/);
+  const [lesson] = lessonsIn(project);
+  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -v -s tests`.');
+  assert.strictEqual(lesson.why, '`python3 -m unittest discover -v` fails here: Ran 0 tests in 0.000s. Also failed: `python3 -m unittest discover -v -s tests -t .`');
+
+  // When nothing after the failure looks like a success, the whole line failed.
+  const other = open();
+  const failed = other.ran('npm run build 2>&1 | tail -5; echo ---; pnpm run build 2>&1 | tail -5', 'npm ERR! Missing script: "build"\n---\nERR_PNPM_NO_SCRIPT Missing script: build');
+  assert.match(failed.context, /failed with/);
+  assert.strictEqual(lessonsIn(project).length, 1);
+});

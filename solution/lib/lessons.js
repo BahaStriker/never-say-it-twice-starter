@@ -117,6 +117,23 @@ function familyOfPart(part) {
 const familyOf = (command) => familyOfPart(tidy(command));
 const lookingAround = (command) => NOT_A_TASK.test(stripEnv(tidy(command)));
 
+// A line that holds several attempts at one task, such as
+//   `cmd-a 2>&1 | tail; echo ---; cmd-b 2>&1 | tail`
+// with output that shows a failure and then, after it, a run that looks clean: the earlier
+// attempts failed and the last one worked. Returns { failed: [commands], worked, output }
+// (output being what came after the last failure), or null when the line is not like that.
+function attemptsIn(command, output) {
+  const tasks = parts(command).filter((p) => !/^cd(\s|$)/.test(p)).filter(familyOfPart);
+  if (tasks.length < 2 || new Set(tasks.map(familyOfPart)).size !== 1) return null;
+  const lines = String(output || '').split('\n');
+  let last = -1;
+  lines.forEach((line, i) => { if (failureLine(line)) last = i; });
+  if (last === -1) return null;
+  const after = lines.slice(last + 1).filter((line) => line.trim() && !/^[-=*_\s]+$/.test(line));
+  if (!after.length) return null;
+  return { failed: tasks.slice(0, -1), worked: tasks[tasks.length - 1], output: after.join('\n') };
+}
+
 // A success worth learning from: nothing in the output says otherwise, and there is output
 // (a linter that finds nothing is allowed to say nothing).
 function cleanSuccess(family, output) {
@@ -236,4 +253,4 @@ function chainLesson(family, failures, worked, taken) {
 }
 
 module.exports = { WINDOW, normalise, firstErrorLine, failureLine, familyOf, cleanSuccess, commandRegex, exactRegex, isRoutine, fixes,
-  looksRelated, lookingAround, lessonFrom, chainLesson, tidy };
+  looksRelated, lookingAround, attemptsIn, lessonFrom, chainLesson, tidy };

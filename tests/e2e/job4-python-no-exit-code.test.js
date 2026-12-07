@@ -38,7 +38,8 @@ test('job 4 (Python): a lesson is kept though no command failed with an exit cod
   assert.ok(one.pluginLoaded, one.log);
   const tried = one.bash.filter((call) => lessons.familyOf(call.command) === 'test');
   assert.ok(tried.length >= 2, `more than one attempt was needed, see ${one.log}`);
-  assert.ok(tried.some(ranTheTest), `and one of them ran the test, see ${one.log}`);
+  // (One line may hold a failing attempt and the working one, so its output can show both.)
+  assert.ok(tried.some((call) => !call.error && /Ran [1-9]\d* tests?/.test(call.text) && /\bOK\b/.test(call.text)), `and one of them ran the test, see ${one.log}`);
 
   const lesson = record.readAll(project).find((r) => r.kind === 'lesson');
   assert.ok(lesson, `a lesson was noted, see ${one.log}`);

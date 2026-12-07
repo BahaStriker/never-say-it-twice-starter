@@ -20,7 +20,7 @@ const MOVES_THINGS = /(^|[;&|]\s*)(rm|mv)\b|\bgit\s+(mv|rm|merge|checkout|switch
 
 module.exports = function postToolUse(input) {
   if (input.tool_name !== 'Bash') return null;
-  const command = String((input.tool_input && input.tool_input.command) || '');
+  let command = String((input.tool_input && input.tool_input.command) || '');
 
   // A rule Claude has just recorded is one it has read: no reminder needed this session.
   if (isRecorderCommand(command)) {
@@ -38,8 +38,16 @@ module.exports = function postToolUse(input) {
   // A failure does not always arrive as one: behind a pipe ("npm test 2>&1 | tail") or from a
   // tool that exits 0 after doing nothing ("Ran 0 tests"), it arrives here. The output tells.
   const response = input.tool_response || {};
-  const output = `${response.stdout || ''}\n${response.stderr || ''}`;
-  if (!lessons.lookingAround(command) && lessons.failureLine(output)) return noteFailure(input, 'PostToolUse', command, output);
+  let output = `${response.stdout || ''}\n${response.stderr || ''}`;
+  if (!lessons.lookingAround(command) && lessons.failureLine(output)) {
+    // Several attempts in one line, the last of which worked: note the others as failed
+    // and carry on with the last as the success it was.
+    const several = lessons.attemptsIn(command, output);
+    if (!several) return noteFailure(input, 'PostToolUse', command, output);
+    for (const failed of several.failed) noteFailure(input, 'PostToolUse', failed, output);
+    command = several.worked;
+    output = several.output;
+  }
 
   const root = projectRoot(input.cwd);
   const parts = [];
