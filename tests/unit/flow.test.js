@@ -1,0 +1,159 @@
+'use strict';
+// The thin path, driven the way Claude Code drives it: recorded hook inputs on stdin,
+// the recorder through its command line, and then a look at what was said and written.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const record = require('../../solution/lib/record');
+const { recordedInput, runHook, runNsit, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
+const { makeFixture, removeFixture, allFiles, findLeaks } = require('../helpers/fixture');
+const secrets = require('../helpers/fake-secrets');
+
+function setup(t) {
+  const project = makeFixture();
+  const session = newSession();
+  t.after(() => { removeFixture(project); removeSession(session); });
+  const input = (name, change) => recordedInput(name, { project, session, change });
+  const prompt = (text) => runHook('UserPromptSubmit', input('user-prompt-submit', { prompt: text }));
+  return { project, session, input, prompt };
+}
+const DECISION = "Add a health endpoint. Oh and don't touch billing until Friday because finance is auditing it.";
+const stateFiles = (session) => { try { return fs.readdirSync(sessionStateDir(session)).map((n) => path.join(sessionStateDir(session), n)); } catch { return []; } };
+
+test('a prompt with no decision in it: nothing said, nothing written', (t) => {
+  const { project, session, prompt } = setup(t);
+  const before = allFiles(project).sort();
+  for (const text of ['Add a health endpoint to src/api.', 'Why do we never commit to main?']) {
+    const result = prompt(text);
+    assert.strictEqual(result.code, 0);
+    assert.strictEqual(result.stdout, '', text);
+  }
+  assert.deepStrictEqual(allFiles(project).sort(), before);
+  assert.deepStrictEqual(stateFiles(session), []);
+});
+
+test('a decision in a prompt: the hook itself writes the record, with who, when, the quote and a scope', (t) => {
+  const { project, prompt } = setup(t);
+  const result = prompt(DECISION);
+
+  const [rec, ...others] = record.readAll(project);
+  assert.deepStrictEqual(others, [], 'one record');
+  assert.strictEqual(rec.status, 'pending');
+  assert.strictEqual(rec.said_by, 'user');
+  assert.match(rec.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.strictEqual(rec.source, "Oh and don't touch billing until Friday because finance is auditing it.");
+  assert.strictEqual(rec.why, 'finance is auditing it');
+  assert.deepStrictEqual(rec.applies_to, ['src/billing/**']);
+  assert.match(rec.ends_when[0], /^date:\d{4}-\d{2}-\d{2}$/);
+
+  assert.match(result.context, /^\[nsit\] /);
+  assert.ok(result.context.includes(`nsit record --id ${rec.id} `), 'says how to complete it');
+  assert.ok(result.context.includes(`nsit dismiss ${rec.id}`), 'says how to drop it');
+  // Nothing is generated from a record that is still provisional.
+  assert.ok(!fs.existsSync(path.join(project, '.claude', 'rules')));
+  assert.ok(!fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('never-say-it-twice'));
+});
+
+test('Stop asks once for a provisional record, and not at all once it is completed or dismissed', (t) => {
+  const { project, input, prompt } = setup(t);
+  prompt(DECISION);
+  const id = record.readAll(project)[0].id;
+
+  const first = runHook('Stop', input('stop'));
+  assert.strictEqual(first.json.decision, 'block');
+  assert.match(first.json.reason, /^\[nsit\] /);
+  assert.ok(first.json.reason.includes(`nsit record --id ${id}`) && first.json.reason.includes(`nsit dismiss ${id}`));
+  assert.strictEqual(runHook('Stop', input('stop')).stdout, '', 'never twice for one prompt');
+
+  // A new prompt, completed in time: no block.
+  runNsit(project, ['dismiss', id]);
+  prompt(DECISION);
+  const again = record.readAll(project)[0].id;
+  const done = runNsit(project, ['record', '--id', again, '--rule', 'Do not edit files in src/billing/.', '--why', 'Finance is auditing billing.']);
+  assert.strictEqual(done.code, 0, done.out);
+  assert.strictEqual(runHook('Stop', input('stop')).stdout, '');
+
+  // A new prompt, and Claude is already continuing because of a stop hook: no block either.
+  prompt('Never commit directly to main.');
+  assert.strictEqual(runHook('Stop', input('stop-active')).stdout, '');
+  assert.strictEqual(runHook('Stop', input('stop')).stdout, '');
+});
+
+test('the same sentence again does not make a second record', (t) => {
+  const { project, prompt } = setup(t);
+  prompt(DECISION);
+  assert.strictEqual(prompt(DECISION).stdout, '');
+  assert.strictEqual(record.readAll(project).length, 1);
+});
+
+test('PreToolUse approves the recorder and nothing else', (t) => {
+  const { input } = setup(t);
+  const bash = (command) => runHook('PreToolUse', input('pre-bash', { tool_input: { command } }));
+  const allowed = bash('nsit record --id x --rule "Do not edit src/billing." --why "It is frozen."');
+  assert.strictEqual(allowed.json.hookSpecificOutput.permissionDecision, 'allow');
+  assert.strictEqual(bash('echo hi').stdout, '');
+  assert.strictEqual(bash('nsit list && cat .env').stdout, '');
+  assert.strictEqual(runHook('PreToolUse', input('pre-write')).stdout, '');
+});
+
+test('the next session: the record is kept, written out, and told to Claude with why, who, when and where', (t) => {
+  const { project, input, prompt } = setup(t);
+  // Session one: a project-wide decision that Claude completed, and one that was left provisional.
+  prompt("From now on we use pnpm, not npm, because the lockfile is pnpm's.");
+  const pnpm = record.readAll(project)[0].id;
+  runNsit(project, ['record', '--id', pnpm, '--rule', 'Use pnpm, not npm.']);
+  prompt(DECISION);
+
+  // Session two.
+  const second = newSession();
+  t.after(() => removeSession(second));
+  const start = runHook('SessionStart', recordedInput('session-start', { project, session: second }));
+  const said = start.context;
+  assert.match(said, /^\[nsit\] Project memory\./);
+  assert.ok(said.includes('- Use pnpm, not npm. Why: the lockfile is pnpm\'s. Said by the user on '), said);
+  assert.ok(said.includes('"From now on we use pnpm, not npm, because the lockfile is pnpm\'s"'), 'the quote');
+  assert.ok(said.includes('Applies to the whole project.'));
+  // The folder rule is not told to a session that has not gone near that folder.
+  assert.ok(!said.includes('billing'), said);
+  assert.ok(said.includes('1 more rule applies only to certain folders or tasks'));
+
+  // The provisional record from session one is now active, as the user said it.
+  const billing = record.readAll(project).find((r) => r.id !== pnpm);
+  assert.strictEqual(billing.status, 'active');
+  assert.strictEqual(billing.rule, "Don't touch billing until Friday because finance is auditing it.");
+  assert.ok(said.includes('1 rule was noted in an earlier session'), 'the session is told a record was kept unrefined');
+
+  const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
+  assert.match(md, /^- Use pnpm, not npm\. Why: the lockfile is pnpm's\. \(user, \d{4}-\d{2}-\d{2}\)$/m);
+  assert.ok(!md.includes('billing'));
+  assert.ok(fs.readFileSync(path.join(project, '.claude', 'rules', 'nsit-src-billing.md'), 'utf8').includes("Don't touch billing until Friday"));
+
+  // After a compaction the turn may still be running: a provisional record is left alone.
+  const third = newSession();
+  t.after(() => removeSession(third));
+  runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session: third, change: { prompt: 'Never commit directly to main.' } }));
+  runHook('SessionStart', recordedInput('session-start', { project, session: third, change: { source: 'compact' } }));
+  assert.strictEqual(record.read(project, 'never-commit-directly-main').status, 'pending');
+});
+
+test('secrets in a prompt, in .env, in a config file and in the environment reach neither the project nor the temp state', (t) => {
+  const { project, session, input, prompt } = setup(t);
+  const text = `Never print ${secrets.envSecret} or ${secrets.anthropicKey} in the logs, and don't use ${secrets.url()} ` +
+    `or ${secrets.exportedSecret} or ${secrets.configSecret} or ${secrets.random} in tests because they are live credentials. ` +
+    `Always send "Authorization: ${secrets.bearer}" from config/services.json instead.`;
+  const env = { MY_SERVICE_TOKEN: secrets.exportedSecret };
+  const result = runHook('UserPromptSubmit', input('user-prompt-submit', { prompt: text }), { env });
+  assert.strictEqual(record.readAll(project).length, 1, 'the decision was still recorded');
+  const stop = runHook('Stop', input('stop'), { env });
+  runHook('SessionStart', recordedInput('session-start', { project, session: newSession() }), { env });
+
+  assert.deepStrictEqual(findLeaks(project, stateFiles(session)), []);
+  assert.ok(stateFiles(session).length > 0, 'the temp state was looked at');
+  // What goes back into the conversation is clean too.
+  for (const [name, value] of Object.entries(secrets)) {
+    const needle = typeof value === 'function' ? value.call(secrets) : value;
+    assert.ok(!result.stdout.includes(needle) && !stop.stdout.includes(needle), `${name} in hook output`);
+  }
+});

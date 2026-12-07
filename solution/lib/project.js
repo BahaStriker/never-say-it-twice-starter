@@ -1,0 +1,64 @@
+'use strict';
+// Where things live: the project folder, the record inside it, and per-session temp state.
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+
+// Runs git in the project. Returns its output, or null when git fails or takes too long.
+function git(root, args) {
+  try {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 }).trim();
+  } catch {
+    return null;
+  }
+}
+
+// The one folder the record belongs to. Claude Code sets CLAUDE_PROJECT_DIR for hooks and it
+// stays put when Claude runs `cd`, unlike the cwd in the hook input. Without it (the
+// recorder started by hand, say) the nearest folder that already has a record wins, then
+// the top of the git repo, then the current folder.
+function projectRoot(cwd) {
+  const fromEnv = process.env.CLAUDE_PROJECT_DIR;
+  if (fromEnv && fs.existsSync(fromEnv)) return real(fromEnv);
+  const start = real(cwd || process.cwd());
+  const top = git(start, ['rev-parse', '--show-toplevel']);
+  if (!top) return start;
+  const gitTop = real(top);
+  for (let dir = start; dir.startsWith(gitTop); dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, '.claude', 'memory'))) return dir;
+    if (dir === gitTop) break;
+  }
+  return gitTop;
+}
+
+const memoryDir = (root) => path.join(root, '.claude', 'memory');
+
+// State that only matters during one session lives outside the project, in the temp folder.
+function sessionDir(sessionId) {
+  const safe = String(sessionId || 'unknown').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'unknown';
+  return path.join(os.tmpdir(), 'nsit-' + safe);
+}
+
+// Today's date. NSIT_NOW lets the tests pick the day.
+function now() {
+  const fixed = process.env.NSIT_NOW && new Date(process.env.NSIT_NOW);
+  return fixed && !isNaN(fixed) ? fixed : new Date();
+}
+function isoDate(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+const today = () => isoDate(now());
+
+// The path as the project sees it: relative, with forward slashes. Null when outside the project.
+function relative(root, file) {
+  const rel = path.relative(root, real(path.resolve(root, file)));
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return rel.split(path.sep).join('/');
+}
+
+module.exports = { projectRoot, memoryDir, sessionDir, git, now, today, isoDate, relative, real };

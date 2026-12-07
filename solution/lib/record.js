@@ -1,0 +1,177 @@
+'use strict';
+// The record: one Markdown file per rule in .claude/memory/, with front matter that code
+// reads and a short text below it that people read. This is the source of truth; CLAUDE.md
+// and .claude/rules/nsit-*.md are written out from it.
+
+const fs = require('fs');
+const path = require('path');
+const { memoryDir } = require('./project');
+const { safeWrite } = require('./safe-write');
+
+const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
+const STATUSES = ['pending', 'active', 'ended', 'stale', 'superseded'];
+const ENFORCE = ['remind', 'block'];
+const SAID_BY = ['user', 'CLAUDE.md', 'observed-failure', 'Claude'];
+
+// Front matter keys, in the order they are written.
+const KEYS = ['id', 'rule', 'why', 'kind', 'status', 'enforce', 'said_by', 'date', 'source',
+  'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'supersedes', 'ended_reason'];
+const TRIGGER_KEYS = ['tools', 'path_glob', 'command_regex', 'content_regex'];
+
+function blank() {
+  return {
+    id: '', rule: '', why: '', kind: 'decision', status: 'pending', enforce: 'remind',
+    said_by: 'user', date: '', source: '', applies_to: ['all'], trigger: {},
+    ends_when: [], depends_on: [], broken_count: 0, supersedes: '', ended_reason: '',
+  };
+}
+
+// A value is written bare when that reads back as the same string, and as JSON otherwise.
+function writeValue(value) {
+  if (typeof value === 'string' && /^[A-Za-z0-9_.\/*-]+$/.test(value)) {
+    try { JSON.parse(value); } catch { return value; }
+  }
+  return JSON.stringify(value);
+}
+function readValue(text) {
+  try { return JSON.parse(text); } catch { return text; }
+}
+const isEmpty = (v) => v === '' || v == null || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
+
+function serialize(rec) {
+  const lines = ['---'];
+  for (const key of KEYS) {
+    const value = rec[key];
+    if (key === 'trigger') {
+      const parts = TRIGGER_KEYS.filter((k) => !isEmpty((value || {})[k]));
+      if (!parts.length) continue;
+      lines.push('trigger:');
+      for (const k of parts) lines.push(`  ${k}: ${writeValue(value[k])}`);
+    } else if (!isEmpty(value) || key === 'broken_count') {
+      lines.push(`${key}: ${writeValue(value)}`);
+    }
+  }
+  lines.push('---', '', ...describe(rec), '');
+  return lines.join('\n');
+}
+
+function parse(text) {
+  const match = String(text).match(/^---\n([\s\S]*?)\n---/);
+  if (!match) return null;
+  const rec = blank();
+  let inTrigger = false;
+  for (const line of match[1].split('\n')) {
+    const sub = line.match(/^  ([a-z_]+):\s*(.*)$/);
+    if (inTrigger && sub) { if (TRIGGER_KEYS.includes(sub[1])) rec.trigger[sub[1]] = readValue(sub[2]); continue; }
+    const top = line.match(/^([a-z_]+):\s*(.*)$/);
+    if (!top) continue;
+    inTrigger = top[1] === 'trigger';
+    if (!inTrigger && KEYS.includes(top[1])) rec[top[1]] = readValue(top[2]);
+  }
+  for (const key of ['applies_to', 'ends_when', 'depends_on']) {
+    if (!Array.isArray(rec[key])) rec[key] = isEmpty(rec[key]) ? [] : [String(rec[key])];
+  }
+  if (!rec.applies_to.length) rec.applies_to = ['all'];
+  if (rec.trigger.tools && !Array.isArray(rec.trigger.tools)) rec.trigger.tools = [String(rec.trigger.tools)];
+  rec.broken_count = Number(rec.broken_count) || 0;
+  return rec.id ? rec : null;
+}
+
+// --- Saying a record in words -------------------------------------------------------
+
+const WHO = { user: 'the user', 'CLAUDE.md': "the project's CLAUDE.md", 'observed-failure': 'a failed command', Claude: 'Claude' };
+
+function scopeWords(rec) {
+  const scope = rec.applies_to || ['all'];
+  if (scope.includes('all')) return 'the whole project';
+  return scope.map((s) => (s.startsWith('task:') ? `the task "${s.slice(5)}"` : `\`${s}\``)).join(', ');
+}
+
+function endWords(predicate) {
+  const [type, ...rest] = String(predicate).split(':');
+  const value = rest.join(':');
+  switch (type) {
+    case 'branch-merged': return `the branch \`${value}\` is merged`;
+    case 'file-exists': return `\`${value}\` exists`;
+    case 'file-missing': return `\`${value}\` is gone`;
+    case 'date': return `it is ${value}`;
+    case 'tag': return `the tag \`${value}\` exists`;
+    default: return value || String(predicate);
+  }
+}
+
+function sourceWords(rec) {
+  const who = WHO[rec.said_by] || rec.said_by;
+  const quote = rec.source ? `: "${rec.source.replace(/[.\s]+$/, '')}"` : '';
+  return `${who} on ${rec.date}${quote}`;
+}
+
+// The readable text under the front matter.
+function describe(rec) {
+  const lines = [`**${rec.rule}**`, ''];
+  lines.push(`- Why: ${rec.why || 'no reason was given at the time'}`);
+  lines.push(`- Said by: ${sourceWords(rec)}`);
+  lines.push(`- Applies to: ${scopeWords(rec)}`);
+  if (rec.ends_when.length) lines.push(`- Ends when: ${rec.ends_when.map(endWords).join(', or ')}`);
+  let status = rec.status;
+  if (rec.status === 'pending') status = 'pending: noted from the quote above, not yet confirmed';
+  if (rec.status === 'active') status = rec.enforce === 'block' ? 'active, and blocked when broken' : 'active';
+  if (rec.ended_reason) status += ` (${rec.ended_reason})`;
+  lines.push(`- Status: ${status}`);
+  return lines;
+}
+
+// One line for CLAUDE.md and the rules files: the rule, the why in a few words, who and when.
+function oneLine(rec) {
+  const rule = rec.rule.replace(/\s+/g, ' ').trim();
+  const why = rec.why ? ` Why: ${rec.why.replace(/\s+/g, ' ').trim().replace(/[.]+$/, '')}.` : '';
+  const until = rec.ends_when.length ? ` Until ${rec.ends_when.map(endWords).join(', or ')}.` : '';
+  return `- ${/[.!]$/.test(rule) ? rule : rule + '.'}${why}${until} (${rec.said_by}, ${rec.date})`;
+}
+
+// --- Files --------------------------------------------------------------------------
+
+const fileFor = (root, id) => path.join(memoryDir(root), id + '.md');
+
+function readAll(root) {
+  let names;
+  try { names = fs.readdirSync(memoryDir(root)); } catch { return []; }
+  const records = [];
+  for (const name of names.filter((n) => n.endsWith('.md')).sort()) {
+    try {
+      const rec = parse(fs.readFileSync(path.join(memoryDir(root), name), 'utf8'));
+      if (rec) records.push(rec);
+    } catch { /* an unreadable file is skipped, not fatal */ }
+  }
+  return records;
+}
+
+function read(root, id) {
+  try { return parse(fs.readFileSync(fileFor(root, id), 'utf8')); } catch { return null; }
+}
+
+function write(root, rec) {
+  safeWrite(fileFor(root, rec.id), serialize(rec), root);
+  return read(root, rec.id);
+}
+
+function remove(root, id) {
+  fs.rmSync(fileFor(root, id), { force: true });
+}
+
+// A short id made from the rule's own words, unique among the ids already taken.
+const FILLER = new Set(['the', 'a', 'an', 'to', 'of', 'in', 'on', 'for', 'and', 'or', 'is', 'are', 'we', 'it',
+  'that', 'this', 'be', 'with', 'from', 'now', 'please', 'you', 'i', 'so', 'as', 'at', 'by', 'do']);
+function makeId(text, taken = []) {
+  const words = String(text).toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ')
+    .filter((w) => w && !FILLER.has(w));
+  let base = words.slice(0, 6).join('-').slice(0, 48).replace(/-+$/, '') || 'rule';
+  let id = base;
+  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+module.exports = {
+  KINDS, STATUSES, ENFORCE, SAID_BY, blank, serialize, parse, describe, oneLine, scopeWords, endWords,
+  sourceWords, readAll, read, write, remove, makeId, fileFor,
+};

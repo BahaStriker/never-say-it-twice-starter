@@ -1,0 +1,50 @@
+---
+name: project-memory
+description: Use when the user states a rule, decision, convention or prohibition meant to last beyond this message ("from now on", "never", "we agreed", "leave X alone until Y"), corrects the same mistake again, says something no longer applies, asks what was agreed, or when a message tagged [nsit] asks for a record to be completed. Explains the `nsit` command that keeps this project's memory.
+---
+
+# Project memory
+
+This project's rules are kept in `.claude/memory/`, one file per rule. `CLAUDE.md` (the part between the
+`never-say-it-twice` markers) and `.claude/rules/nsit-*.md` are written from that record. Never edit any of
+these by hand: `.claude/` is protected and the files are regenerated. The `nsit` command is the only way to
+change the record, and it is pre-approved, so it never needs a permission prompt. Run it as a single plain
+command: no `cd`, pipes or `&&`, and put values in quotes.
+
+## When a message tagged `[nsit]` asks you to complete a record
+
+The plugin has already saved the user's words, the date and a first guess. In the same turn, either complete it:
+
+```bash
+nsit record --id <id> --rule "Do not edit files in src/billing/." --why "The checkout redesign rewrites billing; edits would conflict."
+```
+
+or, if the message held no lasting rule for this project, drop it:
+
+```bash
+nsit dismiss <id>
+```
+
+Give only the fields that need improving; the rest stays as guessed. Then carry on with what the user asked.
+
+## Writing a good record
+
+- `--rule`: one imperative line that still makes sense months later, without "we" or "from now on".
+- `--why`: the real reason, in the user's terms. If they gave none, say so; do not invent one.
+- `--source`: a short quote of the words it came from (already filled in when the plugin noted it).
+- `--applies-to`: the narrowest true scope. A folder (`"src/billing/**"`), a file, `task:tests` (also
+  `task:migrations`, `task:commits`, `task:pushes`, `task:deploys`), or `all`. A rule about one folder must not be `all`.
+- `--kind`: `prohibition` (never do X), `convention` (do it this way), `decision` (a choice that was made),
+  `lesson` (what a failure taught).
+- A prohibition or convention for the whole project needs a way to be recognised in a tool call:
+  `--command-regex '(^|[;&|] *)npm\b'`, `--content-regex`, or `--path-glob`.
+- `--ends-when`: when the rule stops applying, if the user said so: `branch-merged:<name>`, `date:YYYY-MM-DD`,
+  `file-exists:<path>`, `file-missing:<path>`, `tag:<name>`, or `"prose:<their words>"` when none of these fits.
+- `--supersedes <id>`: when the new rule replaces an older one, so there is one line and no contradiction.
+
+## Other moments
+
+- The user says a rule no longer applies, or its condition is met: `nsit end <id> --reason "..."`.
+- A command failed and you found what works instead: record a lesson with `--kind lesson --said-by observed-failure
+  --source "<the failed command>"`.
+- The user asks what was agreed: `nsit list` (add `--all` for ended rules). Answer with who said it, when and why.

@@ -9,6 +9,7 @@ const { spawnSync } = require('child_process');
 
 const REPO = path.join(__dirname, '..', '..');
 const RUN_JS = path.join(REPO, 'solution', 'hooks', 'run.js');
+const NSIT = path.join(REPO, 'solution', 'bin', 'nsit');
 
 // Loads tests/hook-inputs/<name>.json, recorded from a real session, and points it at a project.
 function recordedInput(name, { project, session = 'test-session', change = {} }) {
@@ -29,12 +30,30 @@ function runHook(event, stdin, { cwd, env = {} } = {}) {
   const result = spawnSync('node', [RUN_JS, event], {
     input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin),
     cwd: cwd || (stdin && stdin.cwd) || process.cwd(),
-    env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.join(REPO, 'solution'), ...env },
+    // Claude Code points CLAUDE_PROJECT_DIR at the project for every hook.
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: path.join(REPO, 'solution'), CLAUDE_PROJECT_DIR: (stdin && stdin.cwd) || '', NSIT_DEBUG: '1', ...env },
     encoding: 'utf8',
   });
   let json = null;
   try { json = JSON.parse(result.stdout); } catch { /* no JSON came back */ }
-  return { code: result.status, stdout: result.stdout, stderr: result.stderr, json };
+  const context = json && json.hookSpecificOutput ? json.hookSpecificOutput.additionalContext || '' : '';
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr, json, context };
 }
 
-module.exports = { recordedInput, runHook, REPO, RUN_JS };
+// Runs the recorder the way Claude does through Bash: `nsit <args>` inside the project.
+function runNsit(project, args, { env = {} } = {}) {
+  const result = spawnSync('node', [NSIT, ...args], {
+    cwd: project,
+    env: { ...process.env, CLAUDE_PROJECT_DIR: project, ...env },
+    encoding: 'utf8',
+  });
+  return { code: result.status, out: result.stdout + result.stderr };
+}
+
+// A session id no other test uses, and a way to clean up its temp state.
+let counter = 0;
+const newSession = () => `test-${process.pid}-${Date.now()}-${++counter}`;
+const sessionStateDir = (session) => path.join(os.tmpdir(), 'nsit-' + session);
+const removeSession = (session) => fs.rmSync(sessionStateDir(session), { recursive: true, force: true });
+
+module.exports = { recordedInput, runHook, runNsit, newSession, sessionStateDir, removeSession, REPO, RUN_JS, NSIT };

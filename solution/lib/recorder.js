@@ -1,0 +1,261 @@
+'use strict';
+// The recorder behind the `nsit` command. Apart from the hooks, which note what the user
+// says, this is the only thing that changes the record. It checks every field, refuses
+// what it cannot enforce or explain, rebuilds CLAUDE.md and the rules files, and prints
+// what it did so Claude can read it back.
+
+const path = require('path');
+const record = require('./record');
+const { projectRoot, today } = require('./project');
+const { scrubberFor } = require('./scrub');
+const { regenerate } = require('./generate');
+const { TASKS, pathsIn, guessEnd } = require('./detect');
+
+// The flags each command takes. `true` marks a flag without a value.
+const FLAGS = {
+  record: { id: 0, rule: 0, why: 0, kind: 0, 'applies-to': 0, tools: 0, 'path-glob': 0, 'command-regex': 0,
+    'content-regex': 0, 'ends-when': 0, 'depends-on': 0, 'said-by': 0, source: 0, supersedes: 0, enforce: 0,
+    'project-wide': true },
+  end: { reason: 0 },
+  dismiss: {},
+  forget: {},
+  list: { all: true },
+  help: {},
+};
+
+const LISTS = ['applies-to', 'tools', 'ends-when', 'depends-on'];
+
+const USAGE = `nsit: the project's memory, kept in .claude/memory/
+
+  nsit record --rule "<one imperative line>" --why "<the reason>" --source "<the words it came from>"
+        [--id <id>]              complete or change an existing record (other fields stay as they are)
+        [--kind decision|convention|lesson|prohibition]
+        [--applies-to "src/dir/**,other/file.js" | all | task:tests]
+        [--path-glob <glob>] [--command-regex <regex>] [--content-regex <regex>] [--tools Edit,Write,Bash]
+              how a tool call is recognised as touching this rule; needed for a prohibition
+              or convention that applies to the whole project
+        [--ends-when branch-merged:<name> | date:YYYY-MM-DD | file-exists:<path> | file-missing:<path>
+                     | tag:<name> | "prose:<text>"]
+        [--depends-on <path>,<command>,symbol:<name>@<path>]   what the rule refers to
+        [--said-by user|Claude|CLAUDE.md|observed-failure] [--enforce remind|block]
+        [--supersedes <id>]      the rule this one replaces
+        [--project-wide]         keep "all" although the quote names a folder
+  nsit end <id> --reason "<why it no longer applies>"
+  nsit dismiss <id>              drop a provisional record that is not a lasting rule
+  nsit forget <id>               delete a record
+  nsit list [--all]              show the record (--all includes ended ones)
+`;
+
+class Problem extends Error {}
+
+function parseArgs(argv) {
+  const command = argv[0];
+  if (!command || !FLAGS[command]) throw new Problem(`unknown command "${command || ''}". Run: nsit help`);
+  const known = FLAGS[command];
+  const flags = {};
+  const rest = [];
+  for (let i = 1; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith('--')) { rest.push(arg); continue; }
+    const eq = arg.indexOf('=');
+    const name = arg.slice(2, eq === -1 ? undefined : eq);
+    if (!(name in known)) throw new Problem(`unknown option --${name} for "nsit ${command}". Run: nsit help`);
+    if (known[name] === true) { flags[name] = true; continue; }
+    const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
+    if (value === undefined) throw new Problem(`--${name} needs a value`);
+    // A list option given twice adds up; for any other option the last one counts.
+    flags[name] = LISTS.includes(name) && flags[name] !== undefined ? `${flags[name]},${value}` : value;
+  }
+  return { command, flags, rest };
+}
+
+// "a,b" into ["a","b"], leaving commas inside {braces} alone.
+function list(text) {
+  const out = [];
+  let depth = 0;
+  let item = '';
+  for (const ch of String(text)) {
+    if (ch === '{') depth++;
+    if (ch === '}') depth--;
+    if (ch === ',' && depth === 0) { out.push(item); item = ''; } else item += ch;
+  }
+  out.push(item);
+  return out.map((s) => s.trim()).filter(Boolean);
+}
+
+const oneLine = (text, max) => String(text).replace(/\s+/g, ' ').trim().slice(0, max);
+const normal = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const globsOf = (scope) => scope.filter((s) => s !== 'all' && !s.startsWith('task:'));
+
+// How a tool call is recognised when nothing more specific was given.
+function defaultTrigger(scope) {
+  const globs = globsOf(scope);
+  if (globs.length) return { tools: ['Edit', 'Write', 'Bash'], path_glob: globs.join(',') };
+  const task = scope.find((s) => s.startsWith('task:'));
+  if (task && TASKS[task.slice(5)]) return { tools: ['Bash'], command_regex: TASKS[task.slice(5)].command };
+  return {};
+}
+
+function checkRegex(name, value, problems) {
+  if (!value) return;
+  try { new RegExp(value); } catch (e) { problems.push(`--${name} is not a valid regular expression: ${e.message}`); }
+}
+
+function cmdRecord(root, flags) {
+  const clean = scrubberFor(root);
+  const text = (name, max) => (flags[name] === undefined ? undefined : oneLine(clean(flags[name]), max));
+  const all = record.readAll(root);
+  const problems = [];
+
+  if (flags.id !== undefined && !/^[a-z0-9][a-z0-9-]{0,60}$/.test(flags.id)) {
+    throw new Problem('--id may only hold lower-case letters, digits and dashes');
+  }
+  let rec = flags.id ? all.find((r) => r.id === flags.id) : null;
+  let note = '';
+  if (!rec) {
+    // The same rule said twice becomes one record, not two.
+    const rule = text('rule', 240);
+    const twin = rule && all.find((r) => ['active', 'pending'].includes(r.status) && normal(r.rule) === normal(rule));
+    if (twin) { rec = twin; note = ` (same rule as the existing record, updated instead of added)`; }
+  }
+  const isNew = !rec;
+  if (isNew) rec = { ...record.blank(), id: flags.id || '', said_by: 'Claude', date: today() };
+
+  for (const [flag, key, max] of [['rule', 'rule', 240], ['why', 'why', 300], ['source', 'source', 240],
+    ['kind', 'kind', 20], ['enforce', 'enforce', 10], ['said-by', 'said_by', 20], ['supersedes', 'supersedes', 61]]) {
+    const value = text(flag, max);
+    if (value !== undefined) rec[key] = value;
+  }
+  if (flags['applies-to'] !== undefined) {
+    rec.applies_to = list(clean(flags['applies-to']));
+    rec.trigger = defaultTrigger(rec.applies_to);
+    if (flags['depends-on'] === undefined) rec.depends_on = globsOf(rec.applies_to).map((g) => g.replace(/\/?\*+.*$/, '')).filter(Boolean);
+  }
+  if (flags.tools !== undefined) rec.trigger.tools = list(flags.tools);
+  for (const [flag, key] of [['path-glob', 'path_glob'], ['command-regex', 'command_regex'], ['content-regex', 'content_regex']]) {
+    if (flags[flag] !== undefined) rec.trigger[key] = clean(flags[flag]).trim();
+  }
+  if (flags['ends-when'] !== undefined) {
+    rec.ends_when = list(clean(flags['ends-when'])).map((item) => {
+      // "until Friday" and the like become something code can check.
+      if (!/^prose:/.test(item)) return item;
+      const typed = guessEnd(`until ${item.slice(6)}`, root)[0];
+      return typed && !typed.startsWith('prose:') ? typed : item;
+    });
+  }
+  if (flags['depends-on'] !== undefined) rec.depends_on = list(clean(flags['depends-on']));
+
+  // --- checks ---
+  if (!rec.rule) problems.push('--rule is missing: one imperative line, such as "Do not edit files in src/billing/."');
+  if (!rec.why || rec.why.length < 3) problems.push('--why is missing: the reason behind the rule. If none was given, say so ("The user gave no reason").');
+  if (!rec.source) problems.push('--source is missing: a short quote of the words this rule came from, or the command that failed.');
+  if (!record.KINDS.includes(rec.kind)) problems.push(`--kind must be one of: ${record.KINDS.join(', ')}`);
+  if (!record.ENFORCE.includes(rec.enforce)) problems.push(`--enforce must be one of: ${record.ENFORCE.join(', ')}`);
+  if (!record.SAID_BY.includes(rec.said_by)) problems.push(`--said-by must be one of: ${record.SAID_BY.join(', ')}`);
+  if (!rec.applies_to.length) rec.applies_to = ['all'];
+  for (const scope of rec.applies_to) {
+    if (scope === 'all' || /^task:[a-z][a-z0-9-]*$/.test(scope)) continue;
+    if (path.isAbsolute(scope) || scope.includes('..')) problems.push(`--applies-to "${scope}": give a path inside the project, such as src/billing/**`);
+  }
+  if (rec.applies_to.includes('all') && !flags['project-wide']) {
+    const named = pathsIn(`${rec.source} ${rec.rule}`, root);
+    if (named.length) {
+      problems.push(`--applies-to is "all", but the rule names ${named.map((n) => `\`${n.replace(/\/\*\*$/, '')}\``).join(', ')}, which exists. ` +
+        `Use --applies-to "${named.join(',')}", or add --project-wide if the rule really is for the whole project.`);
+    }
+  }
+  const trigger = rec.trigger || {};
+  checkRegex('command-regex', trigger.command_regex, problems);
+  checkRegex('content-regex', trigger.content_regex, problems);
+  for (const tool of trigger.tools || []) {
+    if (!['Edit', 'Write', 'Bash'].includes(tool)) problems.push(`--tools "${tool}": use Edit, Write or Bash`);
+  }
+  if (['prohibition', 'convention'].includes(rec.kind) && !trigger.path_glob && !trigger.command_regex && !trigger.content_regex) {
+    problems.push(`a ${rec.kind} needs a way to recognise the action: --applies-to with a path, or --command-regex, --content-regex or --path-glob. ` +
+      'If no tool call can show it, use --kind decision.');
+  }
+  for (const item of rec.ends_when) {
+    if (/^(branch-merged|file-exists|file-missing|tag):\S+$/.test(item) || /^date:\d{4}-\d{2}-\d{2}$/.test(item) || /^prose:.+/.test(item)) continue;
+    problems.push(`--ends-when "${item}": use branch-merged:<name>, date:YYYY-MM-DD, file-exists:<path>, file-missing:<path>, tag:<name> or "prose:<text>"`);
+  }
+  const replaced = rec.supersedes ? all.find((r) => r.id === rec.supersedes) : null;
+  if (rec.supersedes && !replaced) problems.push(`--supersedes "${rec.supersedes}": no such record. Run: nsit list`);
+  if (problems.length) throw new Problem(`not saved:\n  - ${problems.join('\n  - ')}`);
+
+  if (!rec.id) rec.id = record.makeId(rec.rule, all.map((r) => r.id));
+  if (rec.status === 'pending' || isNew) rec.status = 'active';
+  const saved = record.write(root, rec);
+  if (replaced && replaced.id !== saved.id) {
+    record.write(root, { ...replaced, status: 'superseded', ended_reason: `replaced by ${saved.id} on ${today()}` });
+  }
+  const changed = regenerate(root);
+  return [`saved ${saved.id} (${saved.status})${note}`, ...show(saved), wrote(saved, changed)].join('\n');
+}
+
+function show(rec) {
+  const t = rec.trigger || {};
+  const trigger = [t.tools && t.tools.join('/'), t.path_glob && `path ${t.path_glob}`, t.command_regex && `command /${t.command_regex}/`,
+    t.content_regex && `content /${t.content_regex}/`].filter(Boolean).join(', ');
+  return [
+    `  rule: ${rec.rule}`,
+    `  why: ${rec.why || '(none given)'}`,
+    `  said by: ${record.sourceWords(rec)}`,
+    `  kind: ${rec.kind}; applies to: ${rec.applies_to.join(', ')}${trigger ? `; recognised by: ${trigger}` : ''}`,
+    rec.ends_when.length ? `  ends when: ${rec.ends_when.join(', ')}` : null,
+    rec.ended_reason ? `  ${rec.status}: ${rec.ended_reason}` : null,
+  ].filter(Boolean);
+}
+
+const wrote = (rec, changed) => `  written to: .claude/memory/${rec.id}.md${changed.length ? ', ' + changed.join(', ') : ''}`;
+
+function mustFind(root, id) {
+  if (!id) throw new Problem('give the id of the record. Run: nsit list');
+  const rec = /^[a-z0-9][a-z0-9-]{0,60}$/.test(id) ? record.read(root, id) : null;
+  if (!rec) throw new Problem(`no record "${id}". Run: nsit list`);
+  return rec;
+}
+
+function cmdEnd(root, flags, rest) {
+  const rec = mustFind(root, rest[0]);
+  const reason = oneLine(scrubberFor(root)(flags.reason || ''), 240);
+  if (!reason) throw new Problem('--reason is missing: say why the rule no longer applies');
+  const saved = record.write(root, { ...rec, status: 'ended', ended_reason: `${reason} (ended ${today()})` });
+  const changed = regenerate(root);
+  return [`ended ${saved.id}`, ...show(saved), wrote(saved, changed)].join('\n');
+}
+
+function cmdDismiss(root, flags, rest) {
+  const rec = mustFind(root, rest[0]);
+  if (rec.status !== 'pending') throw new Problem(`"${rec.id}" is ${rec.status}, not provisional. Use: nsit end ${rec.id} --reason "..." (or nsit forget ${rec.id})`);
+  record.remove(root, rec.id);
+  return `dismissed ${rec.id}: nothing was kept`;
+}
+
+function cmdForget(root, flags, rest) {
+  const rec = mustFind(root, rest[0]);
+  record.remove(root, rec.id);
+  const changed = regenerate(root);
+  return `forgot ${rec.id}${changed.length ? `; updated ${changed.join(', ')}` : ''}`;
+}
+
+function cmdList(root, flags) {
+  const records = record.readAll(root).filter((r) => flags.all || ['active', 'pending'].includes(r.status));
+  if (!records.length) return 'no rules recorded for this project yet';
+  return records.map((r) => [`${r.id} (${r.status}${r.status === 'active' && r.enforce === 'block' ? ', blocked when broken' : ''})`, ...show(r)].join('\n')).join('\n');
+}
+
+// Runs one command. Returns { code, text }.
+function run(argv, cwd) {
+  try {
+    const { command, flags, rest } = parseArgs(argv);
+    if (command === 'help') return { code: 0, text: USAGE };
+    const root = projectRoot(cwd);
+    const handler = { record: cmdRecord, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget, list: cmdList }[command];
+    return { code: 0, text: 'nsit: ' + handler(root, flags, rest) };
+  } catch (error) {
+    if (error instanceof Problem) return { code: 1, text: 'nsit: ' + error.message };
+    return { code: 1, text: 'nsit: failed: ' + (error && error.message) };
+  }
+}
+
+module.exports = { run, FLAGS, USAGE, list };

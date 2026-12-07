@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-const { scrub, knownSecrets, parseEnvFile, MARK } = require('../../solution/lib/scrub');
+const { scrub, scrubberFor, knownSecrets, parseEnvFile, MARK } = require('../../solution/lib/scrub');
 const { safeWrite } = require('../../solution/lib/safe-write');
 const secrets = require('../helpers/fake-secrets');
 const { makeFixture, removeFixture, findLeaks } = require('../helpers/fixture');
@@ -112,4 +112,51 @@ test('the leak check itself works: an unscrubbed write is found', (t) => {
   t.after(() => removeFixture(dir));
   fs.writeFileSync(path.join(dir, 'notes.txt'), `oops ${secrets.envSecret}`);
   assert.deepStrictEqual(findLeaks(dir), ['notes.txt: envSecret']);
+});
+
+test('dated names are kept, random tokens with dashes are not', () => {
+  assert.strictEqual(scrub('id: until-2026-12-11-release-freeze', []), 'id: until-2026-12-11-release-freeze');
+  assert.strictEqual(scrub('.worklog/2026-12-07T202512Z-step-0-and-harness.md', []), '.worklog/2026-12-07T202512Z-step-0-and-harness.md');
+  assert.strictEqual(scrub('session 3f2b8c1e-9a4d-4e7f-b1c2-5d6e7f8a9b0c', []), `session ${MARK}`);
+});
+
+test('a .env value that is a folder of the project is not treated as a secret', (t) => {
+  const dir = makeFixture();
+  t.after(() => removeFixture(dir));
+  const known = knownSecrets(dir, {});
+  assert.ok(!known.includes('src/billing'), 'UPLOAD_DIR=src/billing names a real folder');
+  const target = path.join(dir, '.claude', 'memory', 'billing.md');
+  const text = 'applies_to: ["src/billing/**"]\ntrigger:\n  path_glob: "src/billing/**"\n  command_regex: "\\\\b(test|jest|vitest|pytest)\\\\b"\n';
+  assert.strictEqual(safeWrite(target, text, dir), text, 'globs and regexes survive the scrubber');
+});
+
+test('keepExistingLines: the project\'s own lines come back byte for byte, new lines are scrubbed', (t) => {
+  const dir = makeFixture();
+  t.after(() => removeFixture(dir));
+  const file = path.join(dir, 'CLAUDE.md');
+  // A line the project wrote itself, holding a .env value the scrubber would otherwise remove.
+  const own = fs.readFileSync(file, 'utf8') + '- The dev server runs at http://localhost:3000.\n';
+  fs.writeFileSync(file, own);
+  assert.notStrictEqual(scrub(own, knownSecrets(dir, {})), own, 'the scrubber alone would change this file');
+
+  safeWrite(file, own, dir, { keepExistingLines: true });
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), own, 'unchanged content round-trips');
+
+  safeWrite(file, own + `- new line with ${secrets.envSecret}\n`, dir, { keepExistingLines: true });
+  const after = fs.readFileSync(file, 'utf8');
+  assert.ok(after.startsWith(own), 'the old lines are still exactly as they were');
+  assert.ok(after.endsWith(`- new line with ${MARK}\n`), 'the new line was scrubbed');
+  assert.deepStrictEqual(findLeaks(dir), []);
+});
+
+test('scrub first, shorten after: a secret cut by a length limit leaves nothing behind', (t) => {
+  const dir = makeFixture();
+  t.after(() => removeFixture(dir));
+  const clean = scrubberFor(dir);
+  const quote = `never print ${secrets.envSecret} or ${secrets.anthropicKey} in the logs`;
+  for (let limit = 10; limit <= quote.length; limit++) {
+    const clipped = clean(quote).slice(0, limit);
+    assert.ok(!clipped.includes(secrets.envSecret.slice(0, 8)), `limit ${limit}`);
+    assert.ok(!clipped.includes(secrets.anthropicKey.slice(0, 12)), `limit ${limit}`);
+  }
 });

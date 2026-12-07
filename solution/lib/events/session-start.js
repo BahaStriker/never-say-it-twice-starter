@@ -1,12 +1,38 @@
 'use strict';
-// SessionStart: tell Claude what this project's memory holds.
-// Skeleton for now: the record does not exist yet, so there is nothing to report.
+// SessionStart: bring the record up to date, write it out, and tell Claude what holds.
+// CLAUDE.md was already read by the time this runs, so what is said here is what counts
+// for this session; the regenerated files are for the next one.
 
-module.exports = function sessionStart() {
+const record = require('../record');
+const state = require('../state');
+const { projectRoot } = require('../project');
+const { regenerate } = require('../generate');
+const { sessionSummary } = require('../context');
+
+module.exports = function sessionStart(input) {
+  const root = projectRoot(input.cwd);
+  let records = record.readAll(root);
+
+  // A record still provisional from an earlier session is kept as the user said it, so
+  // nothing is lost. (After a compaction the turn may still be running: leave it alone.)
+  const promoted = [];
+  if (input.source !== 'compact') {
+    for (const rec of records.filter((r) => r.status === 'pending')) {
+      promoted.push(record.write(root, { ...rec, status: 'active' }));
+    }
+  }
+  if (records.length) {
+    regenerate(root);
+    records = record.readAll(root);
+    // A new or restarted conversation has not been shown anything yet.
+    const session = state.load(input.session_id);
+    if (session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown: [], pending: [] }, root);
+  }
+
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: '[nsit] Project memory is on. No rules are recorded for this project yet.',
+      additionalContext: sessionSummary(records, { promoted }),
     },
   };
 };

@@ -63,6 +63,8 @@ function makeFixture() {
     `DB_PASS="${secrets.envShortSecret}"`,
     `ACCOUNT_REF=${secrets.envLongValue}`,
     `DATABASE_URL=${secrets.url()}`,
+    'UPLOAD_DIR=src/billing',
+    'APP_URL=http://localhost:3000',
     '',
   ].join('\n'));
   write('config/services.json', JSON.stringify({ mailer: { apiKey: secrets.configSecret } }, null, 2) + '\n');

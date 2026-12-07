@@ -1,0 +1,8 @@
+#!/usr/bin/env node
+'use strict';
+// nsit: the command that keeps this project's memory. See `nsit help`.
+const { run } = require('../lib/recorder');
+
+const { code, text } = run(process.argv.slice(2), process.cwd());
+console.log(text);
+process.exitCode = code;

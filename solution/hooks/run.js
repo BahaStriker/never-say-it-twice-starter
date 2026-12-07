@@ -9,6 +9,9 @@ const path = require('path');
 
 const HANDLERS = {
   SessionStart: 'session-start',
+  UserPromptSubmit: 'user-prompt-submit',
+  PreToolUse: 'pre-tool-use',
+  Stop: 'stop',
 };
 
 function main() {

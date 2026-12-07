@@ -38,6 +38,9 @@ function looksRandom(s) {
   const digits = (s.match(/[0-9]/g) || []).length;
   if (/^[0-9a-fA-F]{32,}$/.test(s)) return true; // hashes and hex keys
   if (!letters || !digits) return false; // plain words, long_snake_case_names
+  // Names joined by - or _ whose parts are whole words or whole numbers, such as
+  // "until-2026-12-11-release". A random token mixes letters and digits inside its parts.
+  if (/[-_]/.test(s) && s.split(/[-_]+/).every((part) => /^[A-Za-z]*$/.test(part) || /^[0-9]{1,4}$/.test(part) || /^[0-9]{2}T[0-9]{4,6}Z$/.test(part))) return false;
   if (digits >= 6) return true;
   // Names change between upper case, lower case and digits rarely. Random strings do it all the time.
   let changes = 0;
@@ -83,13 +86,19 @@ function findEnvFiles(projectDir) {
 // and from this process's environment.
 function knownSecrets(projectDir, env) {
   const values = new Set();
+  // A path inside the project, such as UPLOAD_DIR=storage/uploads, is not a secret, and
+  // removing it would break the globs of rules about that folder.
+  const isProjectPath = (value) => {
+    if (!projectDir || !/^[\w.\/-]+$/.test(value) || value.includes('..')) return false;
+    try { return fs.existsSync(path.join(projectDir, value)); } catch { return false; }
+  };
   const add = (name, value) => {
     if (!value) return;
     const secretName = SECRET_NAME.test(name);
     if (secretName && value.length >= 4) values.add(value);
     // Other long values too, but not single plain words such as "production" or "localhost":
     // removing those would damage ordinary rules.
-    else if (value.length > 8 && !/^[A-Za-z]+$/.test(value)) values.add(value);
+    else if (value.length > 8 && !/^[A-Za-z]+$/.test(value) && !isProjectPath(value)) values.add(value);
   };
   if (projectDir) {
     for (const file of findEnvFiles(projectDir)) {
@@ -116,4 +125,11 @@ function scrub(text, secrets) {
   return out;
 }
 
-module.exports = { scrub, knownSecrets, parseEnvFile, MARK };
+// A scrub function for one project, for text that is about to be shortened or stored.
+// Scrub first, shorten after: a secret cut in half no longer matches anything.
+function scrubberFor(projectDir) {
+  const secrets = knownSecrets(projectDir, process.env);
+  return (text) => scrub(text, secrets);
+}
+
+module.exports = { scrub, scrubberFor, knownSecrets, parseEnvFile, MARK };
