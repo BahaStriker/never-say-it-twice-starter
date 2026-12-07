@@ -138,7 +138,7 @@ A skill in `solution/skills/` explains when and how to use it.
 - **The scrubber removes:**
   - the patterns from `./check`'s regex;
   - PEM blocks;
-  - `scheme://user:pass@` URLs;
+  - URLs with `user:pass@` after the `scheme://`;
   - bearer tokens;
   - long high-entropy strings;
   - values from `.env*` files whose key name looks secret (`KEY|TOKEN|SECRET|PASSWORD|PASS|DSN|PRIVATE`), or whose value is longer than 8 characters;
