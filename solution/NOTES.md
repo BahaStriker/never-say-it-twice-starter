@@ -32,6 +32,10 @@ means the docs say so and I did not test it.
 
 - Every event: `session_id`, `transcript_path`, `cwd`, `hook_event_name`. Tool events add
   `permission_mode`, `tool_name`, `tool_input`, `tool_use_id`.
+- **`cwd` follows Claude's `cd`; the `CLAUDE_PROJECT_DIR` environment variable does not.**
+  After `cd src/billing`, hook input had `cwd` = `<project>/src/billing` while
+  `CLAUDE_PROJECT_DIR` stayed `<project>` (probe). The record is anchored to
+  `CLAUDE_PROJECT_DIR`, with the git top level of `cwd` as the fallback.
 - `tool_input.file_path` for Write and Edit is always absolute. On macOS a project under
   `/tmp` arrives as `/private/tmp/...`, so compare real paths.
 - **PostToolUseFailure** for a failed Bash command: no separate exit code or stderr field.
@@ -76,8 +80,8 @@ means the docs say so and I did not test it.
 - `claude -p` with no flags starts in Manual mode (`permissionMode: "default"`). There,
   Write, Edit, `touch` and `node -e` were all denied (probe).
 - `--permission-mode acceptEdits`: Write, Edit (also of `CLAUDE.md`) and `touch` ran;
-  `node -e` was still denied. Adding `--allowedTools "Bash"` lets Bash run. The slow tests
-  use `--permission-mode acceptEdits --allowedTools "Bash"`.
+  `node -e` was still denied. With `--allowedTools "Bash"` added, `node -e` ran too
+  (probe). The slow tests use `--permission-mode acceptEdits --allowedTools "Bash"`.
 - **A PreToolUse `allow` runs a Bash command even with no flags** (probe). The plugin's
   recorder ran in Manual mode this way.
 - **`.claude/` is a protected folder.** Claude's own Write to `.claude/rules/x.md` was
@@ -116,3 +120,8 @@ hooks only.
    PreToolUse hook allows.
 3. The record a hook writes on its own must already be complete enough to score (who,
    when, quote, scope guess), in case Claude never completes it.
+4. One deliberate difference from the brief I was given for the scrubber: a `.env` value
+   longer than 8 characters is removed everywhere, except when its name is ordinary and
+   the value is a single plain word (`production`, `development`, `localhost`). Removing
+   those would damage ordinary rules such as "never migrate production". A value under a
+   secret-looking name is always removed, plain word or not.
