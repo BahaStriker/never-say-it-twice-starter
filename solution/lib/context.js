@@ -62,7 +62,7 @@ function sessionSummary(records, { promoted = [], unconfirmed = [], overrides = 
 function pendingNotice(rec) {
   const guess = [
     `rule: ${rec.rule}`,
-    `why: ${rec.why || '(not found in the message)'}`,
+    `why: ${rec.why}`,
     `kind: ${rec.kind}`,
     `applies to: ${rec.applies_to.join(', ')}`,
     rec.ends_when.length ? `ends when: ${rec.ends_when.join(', ')}` : null,

@@ -13,7 +13,11 @@ const { git, now, isoDate, isTracked } = require('./project');
 // sentences the patterns were not written from.
 
 // 1. It points at the thing in front of us: about this task, not about the project.
-const ABOUT_THIS_TASK = /\b(here|yet|right now|this (?!project|repo|repository|codebase|code base|team|company|app|application|service|api|product|sprint|week|month|quarter|year|release)\w+|these \w+|on line \d+|for this (task|change|pr|fix)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
+const ABOUT_THIS_TASK = /\b(yet|right now|this (?!project|repo|repository|codebase|code base|team|company|app|application|service|api|product|sprint|week|month|quarter|year|release)\w+|these \w+|on line \d+|for this (task|change|pr|fix)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
+
+// "here" on its own is weaker: "use a map here" is about this spot, "moment is deprecated
+// here" is about the project. It only counts when nothing says the sentence lasts.
+const HERE = /\bhere\b/i;
 
 // 1b. It is a remark about the moment: "never mind", "always the same error", "just skip it
 //     this time". The words "never" and "always" are there, but nothing is being decided.
@@ -29,7 +33,7 @@ const FOR_NOW_JUST = (s) => /\bfor now\b/i.test(s) && /\bjust\b/i.test(s);
 const isOneOff = (s) => ONE_OFF.test(s) || FOR_NOW_JUST(s);
 
 // 2. It says so itself.
-const SAYS_IT_LASTS = /\b(from now on|going forward|in (the )?future|as a rule|the rule is|by convention|(our|the|a) convention|we (agreed|decided)|the team (agreed|decided)|(agreed|decided) (on|to|that)|for the record|remember that|keep in mind|in this (project|repo|repository|codebase|code base)|we('ll| will)? use|we('re| are) (standardi[sz]ing on|going with|moving to|switching to)|we (standardi[sz]ed on|settled on|switched to|moved to|went with)|the (agreement|policy|standard|guideline|decision) (with \w+ )?(is|was|says)|let's (go with|use|stick (to|with)|standardi[sz]e on|not|avoid|never|always|keep)|we no longer|no longer (support|supported|allowed)|off[- ]limits|hands off|it('s| is) important that|i('d| would)? (want|like) (all|every|each)|only ever|freeze|frozen)\b/i;
+const SAYS_IT_LASTS = /\b(from now on|going forward|in (the )?future|as a rule|the rule is|by convention|(our|the|a) convention|we (agreed|decided)|the team (agreed|decided)|(agreed|decided) (on|to|that)|for the record|remember that|keep in mind|in this (project|repo|repository|codebase|code base)|we('ll| will)? use|we('re| are) (standardi[sz]ing on|going with|moving to|switching to)|we (standardi[sz]ed on|settled on|switched to|moved to|went with)|the (agreement|policy|standard|guideline|decision) (with \w+ )?(is|was|says)|let's (go with|use|stick (to|with)|standardi[sz]e on|not|avoid|never|always|keep)|we no longer|no longer (support|supported|allowed)|off[- ]limits|hands off|it('s| is) important that|i('d| would)? (want|like) (all|every|each)|only ever|freeze|frozen|deprecated|belongs? to|owned by|(the|our|a) policy|policy:|rule of thumb|ask me before|should always|(we've|we have|we) stopped using|is what we use)\b/i;
 
 // 3. "Don't forget ..." is a reminder; it only lasts when it says when.
 const REMINDER = /^(don't|do not|dont) (forget|worry|bother|mind)\b/i;
@@ -77,12 +81,15 @@ function asksForWorkLater(s) {
   return s.split(/[,;]\s+|\s+(?:and|then|so)\s+/).slice(1).some((clause) => DO_IT_NOW.test(clause.replace(LEAD_IN, '').trim()));
 }
 
+// It announces itself: "Policy: ...", "Rule of thumb: ...", "Convention: ...".
+const LABELLED = /^(policy|rule|rule of thumb|convention|guideline|standard|decision)\s*:/i;
+
 function isLasting(sentence) {
   const s = sentence.replace(LEAD_IN, '').trim();
   if (s.length < 12 || s.endsWith('?')) return false;
   if (ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
-  if (SAYS_IT_LASTS.test(s)) return true;
-  if (asksForWorkLater(s)) return false;
+  if (SAYS_IT_LASTS.test(s) || LABELLED.test(s)) return true;
+  if (HERE.test(s) || asksForWorkLater(s)) return false;
   if (REMINDER.test(s)) return SAYS_WHEN.test(s);
   if (ASKS_FOR_WORK.test(s)) return false;
   if (NEEDS_EVERY.test(s)) return EVERY.test(s);
@@ -99,6 +106,7 @@ function isLasting(sentence) {
 function mayBeLasting(sentence) {
   const s = sentence.replace(LEAD_IN, '').trim();
   if (s.length < 20 || s.split(/\s+/).length < 4 || s.endsWith('?') || ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
+  if (HERE.test(s) && !SAYS_IT_LASTS.test(s)) return false;
   if (ASKS_FOR_WORK.test(s) && !SAYS_HOW.test(s)) return false;
   return !isLasting(sentence);
 }
@@ -109,7 +117,8 @@ function mayBeLasting(sentence) {
 function leavesNoDoubt(sentence) {
   const s = String(sentence || '').replace(LEAD_IN, '').trim();
   if (!s || ABOUT_THIS_TASK.test(s) || isOneOff(s)) return false;
-  if (SAYS_IT_LASTS.test(s) || /\buntil\b/i.test(s) || /\bleave\b.*\balone\b/i.test(s)) return true;
+  if (HERE.test(s) && !SAYS_IT_LASTS.test(s)) return false;
+  if (SAYS_IT_LASTS.test(s) || LABELLED.test(s) || /\buntil\b/i.test(s) || /\bleave\b.*\balone\b/i.test(s)) return true;
   return ALWAYS_NEVER.test(s) && !DESCRIBES_SOMETHING.test(s);
 }
 
@@ -253,10 +262,39 @@ function guessEnd(text, root) {
   return [`prose:${what}`];
 }
 
+// Words that make a clause the instruction rather than the reason for it.
+const INSTRUCTS = /\b(never|always|don't|do not|dont|must|should|shall|prefer|avoid|use|keep|only|make sure|ensure|no|not|stop|leave|ask|run|goes?|needs?|deprecated|frozen|until)\b/i;
+const STARTS_AN_INSTRUCTION = /^(never|always|don't|do not|dont|keep|avoid|prefer|use|run|make sure|ensure|no|only|stop|leave|ask|please)\b/i;
+const trimClause = (c) => c.replace(LEAD_IN, '')
+  .replace(/^(heads up|fyi|btw|note|one thing|for the record)[,:]?\s*/i, '')
+  .replace(/^(remember|keep in mind|note|be aware)( that)?\s+/i, '')
+  .replace(/[.;!\s]+$/, '').trim();
+
+// The reason given in a sentence, if any. People give it in a few ways:
+//   "... because/since/due to X", "... so that X", "X, so <do this>", and without any
+//   such word at all: "we use pnpm, npm breaks the lockfile", "the API is versioned; any
+//   breaking change goes into v2". Then the reason is the clause that is not the instruction.
 function guessWhy(text) {
-  const m = text.match(/\b(because|since|so that|otherwise|due to)\b\s*(.+?)[.;!]*$/i);
-  if (!m) return '';
-  return /^(because|since|due to)$/i.test(m[1]) ? m[2].trim() : `${m[1]} ${m[2]}`.trim();
+  const s = String(text || '').trim();
+  let m;
+  if ((m = s.match(/\b(because of|due to)\s+(.+?)[.;!]*$/i))) return `${m[1].toLowerCase()} ${m[2]}`.trim();
+  if ((m = s.match(/\b(?:because|since)\s+(.+?)[.;!]*$/i))) return m[1].trim();
+  if ((m = s.match(/\b(so that|otherwise)\s+(.+?)[.;!]*$/i))) return `${m[1].toLowerCase()} ${m[2]}`.trim();
+  if ((m = s.match(/^(.+?),?\s+so\s+(.+?)[.;!]*$/i))) {
+    // "X, so don't Y": X is the reason. "Keep it small so reviews stay fast": the reason follows.
+    return STARTS_AN_INSTRUCTION.test(m[2].trim()) ? trimClause(m[1]) : m[2].trim();
+  }
+  if ((m = s.match(/,\s+as\s+(.+?)[.;!]*$/i))) return m[1].trim();
+  // No such word. Then the sentence is cut at its breaks (dash, semicolon, comma), and the
+  // reason is the part that states something next to a part that instructs:
+  // "don't bother with the e2e suite, it's flaky; run unit tests only" gives "it's flaky".
+  const clauses = s.split(/\s+[—–]\s+|;\s+|,\s+/).map(trimClause).filter(Boolean);
+  if (clauses.length < 2) return '';
+  const size = (clause) => clause.split(/\s+/).length;
+  const instructs = (clause) => size(clause) >= 3 && (INSTRUCTS.test(clause) || SAYS_IT_LASTS.test(clause));
+  const states = (clause) => size(clause) >= 2 && !INSTRUCTS.test(clause) && !SAYS_IT_LASTS.test(clause) && (size(clause) >= 3 || /'s\b|\bis\b|\bare\b/.test(clause));
+  if (!clauses.some(instructs)) return '';
+  return clauses.find(states) || '';
 }
 
 // The commands a line names in backticks, such as `npm test`. A snippet of code in

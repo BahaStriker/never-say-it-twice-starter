@@ -92,6 +92,9 @@ module.exports = function userPromptSubmit(input) {
       (r.source === source || shared(source, r.source) >= Math.max(3, Math.ceil(words(source).size * 0.7))));
     if (!known) {
       const guess = guessFields(clean(found[0]).slice(0, 240), root);
+      // The scoring model, and any later reader, looks for a why. When the sentence gives
+      // none, the record says so rather than leaving it empty.
+      if (!guess.why) guess.why = 'not stated by the user';
       const rec = record.write(root, {
         ...record.blank(), ...guess,
         id: record.makeId(guess.rule, all.map((r) => r.id)),

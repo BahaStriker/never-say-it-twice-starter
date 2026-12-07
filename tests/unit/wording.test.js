@@ -130,3 +130,61 @@ test('a lesson nobody kept is not enforced and not written out', (t) => {
   assert.ok(!generated(), 'but nothing is written out');
   assert.strictEqual(next.tries('python3 -m unittest discover -v').stdout, '', 'and nothing is stopped');
 });
+
+// --- Item 3: recall, and guessing the why -----------------------------------------------
+
+test('R: every sentence that should be recorded or asked about is written down or put to Claude', () => {
+  for (const { text } of corpus.filter((c) => c.label === 'R')) assert.ok(written(text) || shown(text), text);
+});
+
+test('R: the markers the review asked for make the hook write the sentence down itself', () => {
+  const marked = [
+    'moment is deprecated here, prefer date-fns.',
+    'lodash is deprecated in this codebase.',
+    'The infra folder is owned by the platform team.',
+    "Billing belongs to the payments squad, don't edit it without them.",
+    'Policy: all dates are stored in UTC.',
+    'Rule of thumb: one assertion per test.',
+    'Ask me before changing the database schema.',
+    'You should always squash before merging.',
+    'Our convention is snake_case for Python files.',
+    'The legacy importer is frozen.',
+    'The vendor folder is off limits.',
+    'Prefer composition rather than inheritance.',
+    'Avoid default exports.',
+  ];
+  for (const text of marked) assert.ok(written(text), text);
+  // "here" means "in this project" next to such a marker, and "right here" in a request for work.
+  assert.ok(!written('Use a map instead of a loop here.'));
+});
+
+test('the hook guesses the why from the sentence, and says so when there is none', () => {
+  const cases = {
+    'We use pnpm in this repo, npm breaks the lockfile.': 'npm breaks the lockfile',
+    'Avoid touching scripts/ for now, ops is reorganising it.': 'ops is reorganising it',
+    'We decided to drop Python 3.8 support last week because of typing features.': 'because of typing features',
+    "Don't bother with the e2e suite, it's flaky; run unit tests only.": "it's flaky",
+    "Remember that the staging DB gets wiped every night, so don't rely on data there.": 'the staging DB gets wiped every night',
+    "Heads up, payments belongs to Sara's team now, so keep your hands off it.": "payments belongs to Sara's team now",
+    'The API is versioned; any breaking change goes into v2, not v1.': 'The API is versioned',
+    'Keep handlers small so reviews stay fast.': 'reviews stay fast',
+    'Use anyio since asyncio leaks tasks.': 'asyncio leaks tasks',
+    "Don't touch billing until Friday because finance is auditing it.": 'finance is auditing it',
+    'Never push to main — the deploy runs from it.': 'the deploy runs from it',
+    'Our convention is snake_case for Python files.': '',
+    'Going forward, all new endpoints need an integration test.': '',
+    'Prices are stored in cents as integers, never floats.': '',
+  };
+  for (const [sentence, why] of Object.entries(cases)) assert.strictEqual(detect.guessWhy(sentence), why, sentence);
+});
+
+test('a record the hook writes always has a why: the guess, or "not stated by the user"', (t) => {
+  const { open, mine } = setup(t);
+  const s = open();
+  s.start();
+  s.prompt('We use pnpm in this repo, npm breaks the lockfile.');
+  s.prompt('Our convention is snake_case for Python files.');
+  const byRule = (part) => mine().find((r) => r.rule.includes(part));
+  assert.strictEqual(byRule('pnpm').why, 'npm breaks the lockfile');
+  assert.strictEqual(byRule('snake_case').why, 'not stated by the user');
+});
