@@ -22,18 +22,106 @@ const PACKAGE_MANAGERS = ['pnpm', 'yarn', 'npm', 'bun'];
 // Commands that fail as a matter of course, such as a search that finds nothing.
 const ROUTINE = /^(grep|rg|egrep|test|\[|ls|cat|find|diff|which|command -v|git (diff|grep|show|log|status)|stat|head|tail)\b/;
 
-// The command itself: without a leading `cd dir &&`, and without whatever its output is
-// piped or redirected into ("npm test 2>&1 | tail -30" is "npm test").
-const tidy = (command) => String(command).trim()
-  .replace(/^(cd\s+\S+\s*(&&|;)\s*)+/, '')
-  .split(/\s*(?:\|\||\||;|\d?>&\d|\d?>>?)\s*/)[0]
-  .replace(/\s+/g, ' ').trim();
+// The parts of a command line, split where the shell would start another command (; && ||
+// and new lines), with whatever each part's output is piped or redirected into taken off.
+// Quotes are respected: `node -e "a; b"` is one part.
+function parts(command) {
+  const out = [];
+  let part = '';
+  let quote = null;
+  let piped = false; // inside "| tail -30" and the like: skipped until the next command
+  const text = String(command);
+  const push = () => { if (part.trim()) out.push(part.replace(/\s+/g, ' ').trim()); part = ''; piped = false; };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const two = text.slice(i, i + 2);
+    if (quote) {
+      if (!piped) part += ch;
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      if (!piped) part += ch;
+    } else if (two === '&&' || two === '||') { push(); i++; }
+    else if (ch === ';' || ch === '\n') push();
+    else if (ch === '|') piped = true;
+    else if (!piped && />/.test(ch)) { part = part.replace(/\s*\d?&?$/, ''); piped = true; } // 2>&1, > file
+    else if (!piped) part += ch;
+  }
+  push();
+  return out;
+}
 
-// A command whose exit code is hidden, by a pipe or by something run after it, can fail
-// without Claude Code calling it a failure. Then the output has to say so.
-const HIDES_EXIT_CODE = /\||;|\|\|/;
-const FAILURE_SIGNS = /(^|\n)\s*(npm ERR!|ERR_[A-Z0-9_]+|Error:|error:|fatal:|FAILED\b)|command not found|No such file or directory|Cannot find module|ELIFECYCLE|exited with code [1-9]/;
-const failedQuietly = (command, output) => HIDES_EXIT_CODE.test(String(command)) && FAILURE_SIGNS.test(String(output));
+// The command a line is really about: `ls tests; python3 -m unittest ... | tail -30` is
+// about the unittest run. It is the last part that is an attempt at a task; when no part
+// is, the first part (after any `cd`).
+function tidy(command) {
+  const all = parts(command).filter((p) => !/^cd(\s|$)/.test(p));
+  for (let i = all.length - 1; i >= 0; i--) if (familyOfPart(all[i])) return all[i];
+  return all[0] || '';
+}
+
+// A failure does not always come with a failing exit code. Claude pipes output through
+// `| tail`, adds `|| true`, and some tools exit 0 after doing nothing ("Ran 0 tests"). So
+// the output is read too. Each of these, on a line of the output, means the command failed.
+const FAILURE_SIGNS = [
+  /command not found/i,
+  /No module named/,
+  /ModuleNotFoundError/,
+  /\bRan 0 tests\b/,
+  /\bno tests ran\b/i,
+  /(^|[^0-9.])0 passed\b/,
+  /npm ERR!/,
+  /^error:/i,
+  /\bFAILED\b/,
+  /Traceback \(most recent call last\)/,
+  /cannot find/i,
+  /not recognized/i,
+  /No such file or directory/,
+  /\bERR_[A-Z0-9_]{3,}/,
+  /ELIFECYCLE|exited with code [1-9]/,
+];
+
+// The first line of the output that shows a failure, or null when nothing does.
+function failureLine(output) {
+  for (const raw of String(output || '').split('\n')) {
+    const line = raw.trim();
+    // Not the lines where npm echoes the script it is about to run.
+    if (!line || line.startsWith('>')) continue;
+    if (FAILURE_SIGNS.some((sign) => sign.test(line))) return line.slice(0, 160);
+  }
+  return null;
+}
+
+// What a command is for. Attempts at the same task belong together even when the commands
+// have nothing else in common: `go test ./...` and `make test` are both "test".
+const FAMILIES = [
+  ['migrate', /\bmigrat/i],
+  ['test', /\b(tests?|pytest|unittest|jest|vitest|mocha|rspec|phpunit|ctest|tox|nox)\b|\btest:[\w-]+/i],
+  ['lint', /\b(lint|eslint|ruff|flake8|pylint|prettier|fmt|format|clippy|rubocop|mypy|pyright|typecheck|type-check|stylelint)\b/i],
+  ['build', /\b(build|compile|tsc|webpack|rollup|package|assemble)\b/i],
+  ['install', /\b(npm|pnpm|yarn|bun|pip3?|uv|poetry|pipenv|bundle|composer|cargo|go|brew|gem)\s+(install|add|ci|sync|i|update|mod download|get)\b/i],
+  ['run', /\b(start|serve|dev|runserver|up)\b|\b(go|cargo|make) run\b/i],
+];
+// Commands that look around or move files: never an attempt at a task.
+const NOT_A_TASK = /^(echo|printf|cd|ls|cat|head|tail|grep|rg|egrep|find|git|pwd|which|wc|sed|awk|less|more|stat|file|tree|mkdir|touch|rm|mv|cp|chmod|export|source|test|\[|command|type|env|nsit)\b/;
+
+const stripEnv = (part) => part.replace(/^(\w+=("[^"]*"|'[^']*'|\S*)\s+)+/, '');
+
+function familyOfPart(part) {
+  const c = stripEnv(part);
+  if (!c || NOT_A_TASK.test(c) || /^\S+\s+--?(version|help)\b/.test(c)) return null;
+  const family = FAMILIES.find(([, pattern]) => pattern.test(c));
+  return family ? family[0] : null;
+}
+
+const familyOf = (command) => familyOfPart(tidy(command));
+const lookingAround = (command) => NOT_A_TASK.test(stripEnv(tidy(command)));
+
+// A success worth learning from: nothing in the output says otherwise, and there is output
+// (a linter that finds nothing is allowed to say nothing).
+function cleanSuccess(family, output) {
+  return !failureLine(output) && (family === 'lint' || String(output || '').trim() !== '');
+}
 
 // The command without its environment settings and without the tool that starts it.
 function normalise(command) {
@@ -47,6 +135,8 @@ const runnerOf = (command) => tidy(command).replace(/^(\w+=\S*\s+)+/, '').split(
 
 // The line of the failure that says the most.
 function firstErrorLine(error) {
+  const sign = failureLine(error);
+  if (sign) return sign;
   // Not the "Exit code" line, and not the lines where npm echoes the script it is about to run.
   const lines = String(error || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^Exit code \d+$/.test(l) && !l.startsWith('>'));
   return (lines.find((l) => /err|not found|no such|cannot|can't|failed|unknown|missing|denied|invalid/i.test(l)) || lines[0] || 'no output').slice(0, 160);
@@ -54,11 +144,21 @@ function firstErrorLine(error) {
 
 // A regex that recognises the failed command when it is tried again, with or without more arguments.
 function commandRegex(command) {
-  // The program and what it was asked to do: up to three words, stopping at the first option.
+  // The program and what it was asked to do: up to four words, stopping at the first option
+  // once there are two. (`python3 -m unittest discover -s tests` is "python3 -m unittest
+  // discover", not "python3": the lesson must not stop every use of the program.)
   const all = tidy(command).replace(/^(\w+=\S*\s+)+/, '').split(' ');
-  const upTo = all.findIndex((w, i) => i > 0 && w.startsWith('-'));
-  const words = all.slice(0, Math.min(3, upTo === -1 ? all.length : upTo))
-    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const words = [];
+  for (const word of all) {
+    if (words.length >= 4 || (word.startsWith('-') && words.filter((w) => !w.startsWith('-')).length >= 2)) break;
+    words.push(word);
+  }
+  return `(^|[;&|]\\s*)${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(\\s|$)`;
+}
+
+// A regex that recognises exactly this command (more arguments may follow).
+function exactRegex(command) {
+  const words = tidy(command).replace(/^(\w+=\S*\s+)+/, '').split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return `(^|[;&|]\\s*)${words.join('\\s+')}(\\s|$)`;
 }
 
@@ -108,4 +208,32 @@ function lessonFrom(failure, worked, taken) {
   };
 }
 
-module.exports = { WINDOW, normalise, firstErrorLine, commandRegex, isRoutine, fixes, looksRelated, lessonFrom, tidy, failedQuietly };
+const HOW = { test: 'Run the tests with', build: 'Build with', lint: 'Lint with', install: 'Install dependencies with',
+  migrate: 'Run the migrations with', run: 'Start it with' };
+
+// A lesson about how a task runs in this project, from attempts that failed and one that
+// worked. It is provisional: Claude keeps or drops it, because only someone who saw the
+// turn can tell a wrong command from a bug that was fixed in between.
+function chainLesson(family, failures, worked, taken) {
+  const final = tidy(worked);
+  const forms = [...new Set(failures.map((f) => f.command))].slice(0, 5);
+  const [first, ...others] = forms;
+  return {
+    ...record.blank(),
+    id: record.makeId(`${family} ${final}`, taken),
+    rule: `${HOW[family]} \`${final}\`.`,
+    why: `\`${first}\` fails here: ${failures[0].line}${others.length ? `. Also failed: ${others.map((c) => `\`${c}\``).join(', ')}` : ''}`,
+    kind: 'lesson',
+    status: 'pending',
+    said_by: 'observed-failure',
+    date: today(),
+    source: first,
+    applies_to: ['all'],
+    // Recognised by the forms that are known to fail, and by nothing else.
+    trigger: { tools: ['Bash'], command_regex: forms.map(exactRegex).join('|') },
+    depends_on: [],
+  };
+}
+
+module.exports = { WINDOW, normalise, firstErrorLine, failureLine, familyOf, cleanSuccess, commandRegex, exactRegex, isRoutine, fixes,
+  looksRelated, lookingAround, lessonFrom, chainLesson, tidy };

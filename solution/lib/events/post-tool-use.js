@@ -14,7 +14,7 @@ const { note: noteFailure } = require('./post-tool-use-failure');
 const supersede = require('../supersede');
 const { regenerate } = require('../generate');
 const { scrubberFor } = require('../scrub');
-const { TAG, full } = require('../context');
+const { TAG, full, lessonNotice } = require('../context');
 
 const MOVES_THINGS = /(^|[;&|]\s*)(rm|mv)\b|\bgit\s+(mv|rm|merge|checkout|switch|pull|rebase|tag|branch|reset|cherry-pick)\b/;
 
@@ -35,22 +35,26 @@ module.exports = function postToolUse(input) {
     return null;
   }
 
-  // A failure hidden behind a pipe ("npm test 2>&1 | tail") arrives here as a success.
+  // A failure does not always arrive as one: behind a pipe ("npm test 2>&1 | tail") or from a
+  // tool that exits 0 after doing nothing ("Ran 0 tests"), it arrives here. The output tells.
   const response = input.tool_response || {};
   const output = `${response.stdout || ''}\n${response.stderr || ''}`;
-  if (lessons.failedQuietly(command, output)) return noteFailure(input, 'PostToolUse', command, output);
+  if (!lessons.lookingAround(command) && lessons.failureLine(output)) return noteFailure(input, 'PostToolUse', command, output);
 
   const root = projectRoot(input.cwd);
   const parts = [];
 
   // Did this command fix one that failed a moment ago? Then that is how the project works.
   const session = state.load(input.session_id);
+  const before = JSON.stringify(session);
+  // Failures were stored scrubbed, so compare them with this command scrubbed the same way.
+  const worked = scrubberFor(root)(command);
+  let keptByItself = false;
   if (session.failures.length) {
     session.bashCalls = (session.bashCalls || 0) + 1;
     const recent = session.failures.filter((f) => session.bashCalls - f.at <= lessons.WINDOW);
-    // The failure was stored scrubbed, so compare it with this command scrubbed the same way.
-    const worked = scrubberFor(root)(command);
     const fixed = recent.find((f) => lessons.fixes(f, worked));
+    keptByItself = Boolean(fixed);
     if (fixed) {
       const all = record.readAll(root);
       const lesson = lessons.lessonFrom(fixed, worked, all.map((r) => r.id));
@@ -72,8 +76,33 @@ module.exports = function postToolUse(input) {
     for (const failure of session.failures) {
       if (!failure.asked && lessons.looksRelated(failure, worked)) failure.instead = lessons.tidy(worked).slice(0, 200);
     }
-    state.save(input.session_id, session, root);
   }
+
+  // Attempts at one task (test, build, lint, ...) that end in a clean success: the working
+  // command is how the task runs here, whatever the failed attempts looked like.
+  const family = lessons.familyOf(worked);
+  if (family && lessons.cleanSuccess(family, output)) {
+    const final = lessons.tidy(worked);
+    const attempts = (session.attempts || []).filter((a) => a.family === family);
+    const since = [];
+    for (let i = attempts.length - 1; i >= 0 && !attempts[i].ok; i--) since.unshift(attempts[i]);
+    // Not the same command (that was a bug, fixed in between), and not what was just kept.
+    const failures = since.filter((a) => a.command !== final && !lessons.fixes(a, worked));
+    if (failures.length && !keptByItself) {
+      const all = record.readAll(root);
+      const lesson = lessons.chainLesson(family, failures, worked, all.map((r) => r.id));
+      if (!all.some((r) => r.kind === 'lesson' && ['active', 'pending'].includes(r.status) && r.rule === lesson.rule)) {
+        const saved = record.write(root, lesson);
+        session.pending = [...session.pending, saved.id];
+        session.shown.push(saved.id);
+        parts.push(lessonNotice(saved));
+      }
+      // These failures are accounted for; the end of the turn asks about the lesson, not about them.
+      session.failures = session.failures.filter((f) => !failures.some((a) => a.command === f.command));
+    }
+    session.attempts = [...(session.attempts || []), { family, command: final, ok: true }].slice(-20);
+  }
+  if (JSON.stringify(session) !== before) state.save(input.session_id, session, root);
 
   if (MOVES_THINGS.test(command)) {
     const changed = conditions.review(root);

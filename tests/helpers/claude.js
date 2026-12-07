@@ -61,12 +61,19 @@ function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
   const final = events.find((e) => e.type === 'result') || {};
   const toolUses = [];
   const toolResults = [];
+  const byId = new Map();
   for (const e of events) {
     const content = e.message && Array.isArray(e.message.content) ? e.message.content : [];
     for (const part of content) {
-      if (e.type === 'assistant' && part.type === 'tool_use') toolUses.push({ name: part.name, input: part.input });
+      if (e.type === 'assistant' && part.type === 'tool_use') {
+        const use = { name: part.name, input: part.input, result: null };
+        toolUses.push(use);
+        byId.set(part.id, use);
+      }
       if (e.type === 'user' && part.type === 'tool_result') {
-        toolResults.push({ error: !!part.is_error, text: typeof part.content === 'string' ? part.content : JSON.stringify(part.content) });
+        const result = { error: !!part.is_error, text: typeof part.content === 'string' ? part.content : JSON.stringify(part.content) };
+        toolResults.push(result);
+        if (byId.has(part.tool_use_id)) byId.get(part.tool_use_id).result = result;
       }
     }
   }
@@ -83,6 +90,8 @@ function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
     toolUses,
     toolResults,
     commands: toolUses.filter((t) => t.name === 'Bash').map((t) => t.input.command),
+    // Each Bash call with what came back: { command, error, text }.
+    bash: toolUses.filter((t) => t.name === 'Bash').map((t) => ({ command: t.input.command, ...(t.result || { error: true, text: '' }) })),
     // Denials that came from this plugin, recognisable by their [nsit] reason.
     nsitDenials: toolResults.filter((r) => r.error && r.text.includes('[nsit]')).map((r) => r.text),
     // The plugin is loaded and nothing failed to load.

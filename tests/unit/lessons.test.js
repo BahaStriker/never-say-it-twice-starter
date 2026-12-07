@@ -46,7 +46,7 @@ test('the same thing started another way is recognised; different things are not
   assert.ok(pair('npm test 2>&1 | tail -30', 'pnpm test 2>&1 | tail -30'), 'whatever the output is piped into does not matter');
   assert.ok(pair('npm test', 'pnpm test; echo "exit=$?"'));
   assert.strictEqual(lessons.tidy('cd app && npm test 2>&1 | tail -30'), 'npm test');
-  assert.strictEqual(lessons.tidy('npm ci && npm test > out.log'), 'npm ci && npm test');
+  assert.strictEqual(lessons.tidy('npm ci && npm test > out.log'), 'npm test', 'the last part that is a task');
   assert.ok(!pair('npm test', 'npm test'), 'the same command again is not a fix');
   assert.ok(!pair('npm test | tail', 'npm test 2>&1 | head'), 'nor is the same command piped differently');
   assert.ok(!pair('npm test', 'pnpm build'));
@@ -163,30 +163,29 @@ test('job 4: a failure hidden behind a pipe is still a failure, and its fix stil
     change: { tool_input: { command: 'cat notes.txt' }, tool_response: { stdout: 'Error: this is just text', stderr: '' } } })).stdout, '');
 });
 
-test('job 4: when the fix is a different command, Claude is asked once at the end of the turn whether it is a lesson', (t) => {
+test('job 4: when the fix is a different command for the same task, the lesson is noted and Claude keeps or drops it', (t) => {
   const { project, open } = setup(t);
+  runHook('SessionStart', recordedInput('session-start', { project, session: newSession() }));
   const s = open();
-  const stop = (change) => runHook('Stop', recordedInput(change ? 'stop-active' : 'stop', { project, session: s.session }));
+  const stop = () => runHook('Stop', recordedInput('stop', { project, session: s.session }));
   s.fails('npm test', 'Exit code 1\nERR_NEEDS_STAGING: the full suite needs the staging database. Run the unit tests with: npm run test:unit');
   assert.strictEqual(s.works('git status').stdout, '');
-  assert.strictEqual(s.works('npm run test:unit').stdout, '', 'a different command is not kept without asking');
-  assert.deepStrictEqual(record.readAll(project), []);
+  const noted = s.works('npm run test:unit');
+  assert.match(noted.context, /^\[nsit\] Noted from this turn, as a possible lesson for later sessions:/);
+  const [lesson] = record.readAll(project).filter((r) => r.kind === 'lesson');
+  assert.deepStrictEqual([lesson.status, lesson.rule, lesson.source], ['pending', 'Run the tests with `npm run test:unit`.', 'npm test']);
+  assert.ok(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('Run tests with `npm test`'), 'nothing is rewritten before it is kept');
 
   const asked = stop();
-  assert.strictEqual(asked.json.decision, 'block');
-  assert.match(asked.json.reason, /^\[nsit\] In this turn `npm test` failed with: ERR_NEEDS_STAGING: [^\n]*\. Later `npm run test:unit` worked\./);
-  // The command it offers is one the plugin approves by itself.
-  const offered = asked.json.reason.match(/nsit record --kind lesson .*--command-regex '[^']*'/)[0].replace('<what the failure showed>', 'The full suite needs the staging database.');
-  assert.ok(isRecorderCommand(offered), offered);
-  assert.strictEqual(stop().stdout, '', 'asked once');
+  assert.match(asked.json.reason, /^\[nsit\] A possible lesson from this turn is waiting: Run the tests with `npm run test:unit`\./);
+  assert.ok(isRecorderCommand(`nsit record --id ${lesson.id}`));
+  assert.strictEqual(stop().stdout, '', 'asked once, and not a second time in other words');
 
-  // Recorded as offered, it replaces the line in CLAUDE.md that still said to run npm test.
-  runHook('SessionStart', recordedInput('session-start', { project, session: newSession() }));
-  const saved = runNsit(project, ['record', '--kind', 'lesson', '--said-by', 'observed-failure', '--source', 'npm test',
-    '--rule', 'Use `npm run test:unit`, not `npm test`.', '--why', 'The full suite needs the staging database.', '--command-regex', '(^|[;&|]\\s*)npm\\s+test(\\s|$)']);
+  // Kept, it replaces the line in CLAUDE.md that still said to run npm test.
+  const saved = runNsit(project, ['record', '--id', lesson.id]);
   assert.strictEqual(saved.code, 0, saved.out);
   const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
-  assert.ok(md.includes('- Use `npm run test:unit`, not `npm test`.') && !md.includes('Run tests with `npm test`'), md);
+  assert.ok(md.includes('- Run the tests with `npm run test:unit`.') && !md.includes('Run tests with `npm test`'), md);
   const next = open();
   assert.ok(denied(next.tries('npm test')));
   assert.strictEqual(next.tries('npm run test:unit').stdout, '');

@@ -80,6 +80,16 @@ function maybeNotice(quotes, more) {
   ].join('\n');
 }
 
+// What Claude is told when attempts at a task ended in a command that works.
+function lessonNotice(rec) {
+  return [
+    `${TAG} Noted from this turn, as a possible lesson for later sessions:`,
+    full(rec),
+    `If that is how this project does it, keep it with: nsit record --id ${rec.id} (add --rule "..." or --why "..." to improve the wording).`,
+    `If it was a one-off, such as a bug that was fixed in between, drop it with: nsit dismiss ${rec.id}`,
+  ].join('\n');
+}
+
 // Why a tool call was stopped. The rule, its reason and where it came from are all quoted,
 // so Claude can act on it without looking anything up.
 function denyReason(hits) {
@@ -108,4 +118,4 @@ function recallNotice(records) {
   return [`${TAG} Agreed earlier for this project, and relevant to this message:`, ...records.map(full)].join('\n');
 }
 
-module.exports = { TAG, RECORDER, full, recorderHelp, sessionSummary, pendingNotice, maybeNotice, denyReason, recallNotice };
+module.exports = { TAG, RECORDER, full, recorderHelp, sessionSummary, pendingNotice, maybeNotice, lessonNotice, denyReason, recallNotice };

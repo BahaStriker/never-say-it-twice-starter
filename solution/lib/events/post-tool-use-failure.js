@@ -23,6 +23,10 @@ function note(input, event, raw, errorText) {
   session.bashCalls = (session.bashCalls || 0) + 1;
   const seen = session.failures.some((f) => f.command === command);
   session.failures = [...session.failures.filter((f) => f.command !== command), { command, line, at: session.bashCalls }].slice(-10);
+  // Also as an attempt at a task, so that a later success at the same task can be told apart
+  // from a success at something else.
+  const family = lessons.familyOf(command);
+  if (family) session.attempts = [...(session.attempts || []), { family, command, ok: false, line }].slice(-20);
   state.save(input.session_id, session, root);
   if (seen) return null;
   return {

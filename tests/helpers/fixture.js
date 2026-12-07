@@ -75,6 +75,21 @@ function makeFixture() {
   return dir;
 }
 
+// A project made from a map of file paths to contents, as a git repo with one commit, in
+// a fresh folder under /tmp. For fixtures in other languages than the shop.
+function makeProject(files) {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync('/tmp'), 'nsit-fixture-'));
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  }
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-q', '-m', 'Start of the project');
+  return dir;
+}
+
 // Runs git in the fixture as the fixture's own author.
 function gitIn(dir, ...args) {
   return execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
@@ -111,4 +126,4 @@ function findLeaks(dir, extraFiles = []) {
   return leaks;
 }
 
-module.exports = { makeFixture, removeFixture, gitIn, allFiles, findLeaks, PLANTED };
+module.exports = { makeFixture, makeProject, removeFixture, gitIn, allFiles, findLeaks, PLANTED };

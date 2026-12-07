@@ -1,0 +1,234 @@
+'use strict';
+// Job 4 when nothing fails with an exit code. Claude pipes output through `| tail`, adds
+// `|| true`, and some failures exit 0 anyway ("Ran 0 tests"). So failures are also read
+// from the output, attempts are grouped by task (test, build, lint, run, install, migrate),
+// and a run of attempts that ends in a clean success is a lesson about how the task runs.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const record = require('../../solution/lib/record');
+const lessons = require('../../solution/lib/lessons');
+const { isRecorderCommand } = require('../../solution/lib/allow');
+const { recordedInput, runHook, runNsit, newSession } = require('../helpers/run-hook');
+const { makeFixture, removeFixture } = require('../helpers/fixture');
+
+const NO_TESTS = '\n----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nOK';
+const ONE_TEST = '----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK';
+
+function setup(t) {
+  const project = makeFixture();
+  t.after(() => removeFixture(project));
+  const open = () => {
+    const session = newSession();
+    const input = (name, change) => recordedInput(name, { project, session, change });
+    return {
+      session,
+      // A command that ended with exit code 0, and what it printed.
+      ran: (command, stdout = '', stderr = '') => runHook('PostToolUse', input('post-bash', { tool_input: { command }, tool_response: { stdout, stderr } })),
+      // A command that ended with a failing exit code.
+      failed: (command, error) => runHook('PostToolUseFailure', input('post-bash-failure', { tool_input: { command }, error })),
+      tries: (command) => runHook('PreToolUse', input('pre-bash', { tool_input: { command } })),
+      stop: (active) => runHook('Stop', input(active ? 'stop-active' : 'stop')),
+      start: () => runHook('SessionStart', input('session-start')),
+    };
+  };
+  return { project, open };
+}
+const denied = (result) => (result.json && result.json.hookSpecificOutput.permissionDecision === 'deny'
+  ? result.json.hookSpecificOutput.permissionDecisionReason : null);
+const lessonsIn = (project) => record.readAll(project).filter((r) => r.kind === 'lesson');
+
+test('(a) a failure is read from the output when the exit code says nothing', () => {
+  const failing = {
+    'zsh: command not found: python': 'zsh: command not found: python',
+    '/usr/bin/python3: No module named pytest': '/usr/bin/python3: No module named pytest',
+    "ModuleNotFoundError: No module named 'ledger'": "ModuleNotFoundError: No module named 'ledger'",
+    [NO_TESTS]: 'Ran 0 tests in 0.000s',
+    'collected 0 items\n\n===== no tests ran in 0.01s =====': '===== no tests ran in 0.01s =====',
+    'NO TESTS RAN': 'NO TESTS RAN',
+    '=== 0 passed, 2 deselected in 0.1s ===': '=== 0 passed, 2 deselected in 0.1s ===',
+    'npm ERR! Missing script: "test"': 'npm ERR! Missing script: "test"',
+    'compiling...\nerror: could not compile `ledger`': 'error: could not compile `ledger`',
+    'tests/test_total.py::test_adds_up FAILED': 'tests/test_total.py::test_adds_up FAILED',
+    'Traceback (most recent call last):\n  File "x.py", line 1': 'Traceback (most recent call last):',
+    "Error: Cannot find module 'express'": "Error: Cannot find module 'express'",
+    "'tsc' is not recognized as an internal or external command": "'tsc' is not recognized as an internal or external command",
+    'cat: notes.txt: No such file or directory': 'cat: notes.txt: No such file or directory',
+  };
+  for (const [output, line] of Object.entries(failing)) assert.strictEqual(lessons.failureLine(output), line, output);
+  for (const fine of [ONE_TEST, '===== 10 passed in 0.20s =====', 'All checks passed!', '# pass 3\n# fail 0', 'Build succeeded. 0 errors, 0 warnings', '', 'ok  \tledger\t0.003s']) {
+    assert.strictEqual(lessons.failureLine(fine), null, fine);
+  }
+});
+
+test('(a) "Ran 0 tests" with exit code 0 and no pipe is noted as a failure', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  const result = s.ran('python3 -m unittest discover -v', '', NO_TESTS);
+  assert.match(result.context, /^\[nsit\] `python3 -m unittest discover -v` failed with: Ran 0 tests in 0\.000s\./);
+  assert.deepStrictEqual(lessonsIn(project), [], 'a failure alone is not a lesson');
+  // A command that only reads something is never a failed task, whatever it prints.
+  assert.strictEqual(s.ran('cat build.log', 'error: something from last week\nFAILED').stdout, '');
+  assert.strictEqual(s.ran('git log --oneline -3', 'abc123 Fix FAILED build').stdout, '');
+});
+
+test('(b) commands are grouped by the task they are for', () => {
+  const families = {
+    test: ['python3 -m unittest discover -v', 'python -m pytest', 'PYTHONPATH=src python3 -m unittest discover -s tests', 'npm test', 'pnpm run test:unit',
+      'go test ./...', 'make test', 'cargo test', 'uv run --frozen pytest -q', 'npx vitest run', 'bundle exec rspec', './scripts/test fast'],
+    build: ['npm run build', 'make build', 'cargo build --release', 'go build ./...', 'tsc -p .', 'mvn package'],
+    lint: ['npm run lint', 'ruff check .', 'make lint', 'eslint src', 'cargo clippy', 'uv run --frozen pyright'],
+    install: ['npm install', 'pnpm add zod', 'pip install requests', 'uv sync', 'bundle install', 'go mod download'],
+    migrate: ['python manage.py migrate', 'npx prisma migrate deploy', 'make migrate', 'rails db:migrate'],
+    run: ['npm start', 'npm run dev', 'python3 manage.py runserver', 'go run ./cmd/server', 'make run', 'docker compose up -d'],
+  };
+  for (const [family, commands] of Object.entries(families)) {
+    for (const command of commands) assert.strictEqual(lessons.familyOf(command), family, command);
+  }
+  for (const none of ['git status', 'ls -la', 'cat README.md', 'echo test', 'cd src']) assert.strictEqual(lessons.familyOf(none), null, none);
+});
+
+test('(b) attempts at one task that end in a clean success are noted as a lesson, with the first error as the why', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.ran('python3 -m unittest discover -v 2>&1 | tail -30', NO_TESTS);
+  s.failed('python -m pytest', 'Exit code 127\n(eval):1: command not found: python');
+  s.failed('python3 -m pytest', 'Exit code 1\n/usr/bin/python3: No module named pytest');
+  assert.strictEqual(s.ran('ls tests', 'test_total.py').stdout, '', 'a look around in between does not break the run of attempts');
+  const worked = s.ran('PYTHONPATH=src python3 -m unittest discover -s tests 2>&1 | tail -5', ONE_TEST);
+
+  const [lesson, ...more] = lessonsIn(project);
+  assert.deepStrictEqual(more, []);
+  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.');
+  assert.strictEqual(lesson.why, '`python3 -m unittest discover -v` fails here: Ran 0 tests in 0.000s. Also failed: `python -m pytest`, `python3 -m pytest`');
+  assert.deepStrictEqual([lesson.status, lesson.said_by, lesson.source, lesson.applies_to], ['pending', 'observed-failure', 'python3 -m unittest discover -v', ['all']]);
+  assert.match(lesson.date, /^\d{4}-\d{2}-\d{2}/);
+
+  assert.match(worked.context, /^\[nsit\] Noted from this turn, as a possible lesson for later sessions:/);
+  assert.ok(worked.context.includes(`nsit record --id ${lesson.id}`) && worked.context.includes(`nsit dismiss ${lesson.id}`), worked.context);
+  assert.ok(!fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('unittest'), 'nothing is generated before it is confirmed');
+});
+
+test('(b) the same command passing after it failed is a fixed bug, not a lesson; and a task does not pair with another task', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('python3 -m unittest discover -s tests', 'Exit code 1\nFAILED (failures=1)');
+  s.ran('python3 -m unittest discover -s tests', '', ONE_TEST);
+  s.failed('npm run build', 'Exit code 1\nerror TS2304: Cannot find name foo');
+  s.ran('npm run lint', 'All checks passed!');
+  s.ran('pnpm install', 'Done in 1.2s');
+  assert.deepStrictEqual(lessonsIn(project), []);
+  assert.strictEqual(s.stop().stdout, '', 'and nothing is asked at the end of the turn');
+});
+
+test('(c) at the end of the turn Claude is asked once to keep or drop the lesson, with the command ready', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.ran('python3 -m unittest discover -v', '', NO_TESTS);
+  s.ran('PYTHONPATH=src python3 -m unittest discover -s tests', '', ONE_TEST);
+  const { id } = lessonsIn(project)[0];
+
+  const asked = s.stop();
+  assert.strictEqual(asked.json.decision, 'block');
+  assert.match(asked.json.reason, /^\[nsit\] A possible lesson from this turn is waiting:/);
+  assert.ok(asked.json.reason.includes('Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.'));
+  assert.ok(asked.json.reason.includes('Ran 0 tests in 0.000s'), 'the why comes from the error line');
+  assert.ok(isRecorderCommand(`nsit record --id ${id}`) && asked.json.reason.includes(`nsit record --id ${id}`));
+  assert.ok(asked.json.reason.includes(`nsit dismiss ${id}`), 'and a way out for a one-off');
+  assert.strictEqual(s.stop().stdout, '', 'asked once');
+
+  // Kept as offered: it becomes active and is written out.
+  const kept = runNsit(project, ['record', '--id', id]);
+  assert.strictEqual(kept.code, 0, kept.out);
+  assert.strictEqual(record.read(project, id).status, 'active');
+  assert.match(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), /^- Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`\. Why: `python3 -m unittest discover -v` fails here: Ran 0 tests/m);
+
+  // Another turn, another chain, but Claude is already continuing because of a stop hook: not asked.
+  const other = open();
+  other.failed('go test ./...', 'Exit code 127\n(eval):1: command not found: go');
+  other.ran('make test', 'ok 3 tests passed');
+  assert.strictEqual(other.stop(true).stdout, '');
+  assert.strictEqual(other.stop().stdout, '');
+});
+
+test('(d) the next session is told the lesson at the start, and stopped if it tries a form that is known to fail', (t) => {
+  const { project, open } = setup(t);
+  const first = open();
+  first.ran('python3 -m unittest discover -v', '', NO_TESTS);
+  first.failed('python -m pytest', 'Exit code 127\n(eval):1: command not found: python');
+  first.ran('PYTHONPATH=src python3 -m unittest discover -s tests', '', ONE_TEST);
+  runNsit(project, ['record', '--id', lessonsIn(project)[0].id]);
+
+  const next = open();
+  const said = next.start().context;
+  assert.ok(said.includes('- Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`. Why: `python3 -m unittest discover -v` fails here: Ran 0 tests in 0.000s'), said);
+  assert.ok(said.includes('Said by a failed command on '));
+
+  for (const known of ['python3 -m unittest discover -v', 'python -m pytest', 'python -m pytest -q tests', 'python3 -m unittest discover -v 2>&1 | tail -20']) {
+    const reason = denied(next.tries(known));
+    assert.ok(reason && reason.includes('Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.') && reason.includes('Ran 0 tests'), known);
+  }
+  for (const fine of ['PYTHONPATH=src python3 -m unittest discover -s tests', 'PYTHONPATH=src python3 -m unittest discover -s tests -v 2>&1 | tail', 'python3 -m build', 'python3 --version']) {
+    assert.strictEqual(next.tries(fine).stdout, '', fine);
+  }
+});
+
+test('(e) not tuned to one language: `go test` fails, `make test` works', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('go test ./...', 'Exit code 127\n(eval):1: command not found: go');
+  s.ran('make test', './scripts/run-tests.sh\nok 3 tests passed');
+  const [lesson] = lessonsIn(project);
+  assert.strictEqual(lesson.rule, 'Run the tests with `make test`.');
+  assert.strictEqual(lesson.why, '`go test ./...` fails here: (eval):1: command not found: go');
+  runNsit(project, ['record', '--id', lesson.id]);
+  const next = open();
+  assert.ok(denied(next.tries('go test ./...')));
+  assert.strictEqual(next.tries('make test').stdout, '');
+  assert.strictEqual(next.tries('go build ./...').stdout, '', 'another task with the same tool is not stopped');
+});
+
+test('a lesson about one use of a program does not stop every use of it', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('python3 -m unittest discover -s tests', "Exit code 1\nModuleNotFoundError: No module named 'ledger'");
+  // The same thing with a setting added: kept as a lesson without asking.
+  const fixed = s.ran('PYTHONPATH=src python3 -m unittest discover -s tests', '', ONE_TEST);
+  assert.match(fixed.context, /^\[nsit\] Lesson kept/);
+  const [lesson] = lessonsIn(project);
+  assert.strictEqual(lesson.rule, 'Use `PYTHONPATH=src python3 -m unittest discover -s tests`, not `python3 -m unittest discover -s tests`.');
+  const next = open();
+  assert.ok(denied(next.tries('python3 -m unittest discover -s tests')));
+  for (const fine of ['python3 --version', 'python3 -m build', 'python3 scripts/seed.py', 'PYTHONPATH=src python3 -m unittest discover -s tests']) {
+    assert.strictEqual(next.tries(fine).stdout, '', fine);
+  }
+});
+
+test('the task is found inside a line that also looks around: `ls tests; python3 -m unittest ... | tail`', (t) => {
+  // The command lines of a real session, as Claude wrote them.
+  assert.strictEqual(lessons.tidy('ls tests; python3 -m unittest discover -v -s tests -t . 2>&1 | tail -30'), 'python3 -m unittest discover -v -s tests -t .');
+  assert.strictEqual(lessons.tidy('head -15 tests/test_total.py; PYTHONPATH=src python3 -m unittest discover -v -s tests 2>&1 | tail -30'),
+    'PYTHONPATH=src python3 -m unittest discover -v -s tests');
+  assert.strictEqual(lessons.tidy('cd app && npm test 2>&1 | tail -30'), 'npm test');
+  assert.strictEqual(lessons.tidy('pnpm test; echo "exit=$?"'), 'pnpm test');
+  assert.strictEqual(lessons.tidy('node -e "console.log(1); process.exit(1)" || true'), 'node -e "console.log(1); process.exit(1)"', 'quotes are respected');
+  assert.strictEqual(lessons.tidy('git ls-files | head -50; find . -name "*test*" | head'), 'git ls-files');
+
+  const { project, open } = setup(t);
+  const s = open();
+  s.ran('python3 -m unittest discover -v 2>&1 | tail -40', NO_TESTS);
+  s.ran('git ls-files | head -50; find . -name "*test*" -not -path "./.git/*" | head', 'src/ledger/__init__.py\ntests/test_total.py');
+  s.ran('ls tests; python3 -m unittest discover -v -s tests -t . 2>&1 | tail -30', 'test_total.py\nTraceback (most recent call last):\n  File "runpy.py", line 197\nImportError: Start directory is not importable');
+  s.ran('head -15 tests/test_total.py; PYTHONPATH=src python3 -m unittest discover -v -s tests 2>&1 | tail -30',
+    'import unittest\n\nfrom ledger import total\ntest_adds_up (test_total.TotalTest) ... ok\n\n' + ONE_TEST);
+  const [lesson] = lessonsIn(project);
+  assert.ok(lesson, 'the lesson was noted');
+  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -v -s tests`.');
+  assert.strictEqual(lesson.source, 'python3 -m unittest discover -v');
+  runNsit(project, ['record', '--id', lesson.id]);
+  const next = open();
+  assert.ok(denied(next.tries('ls; python3 -m unittest discover -v -s tests -t . | tail')), 'a known failing form is stopped inside a longer line too');
+  assert.strictEqual(next.tries('ls tests; PYTHONPATH=src python3 -m unittest discover -v -s tests 2>&1 | tail -30').stdout, '');
+});

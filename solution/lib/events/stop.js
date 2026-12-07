@@ -1,6 +1,7 @@
 'use strict';
-// Stop: two things are asked for once, at the end of the turn they belong to, and never twice.
+// Stop: asked once, at the end of the turn it belongs to, and never twice.
 //   - A record noted from this turn's prompt that is still provisional: complete or dismiss it.
+//   - A lesson noted from attempts at a task in this turn: keep or drop it.
 //   - A command that failed, followed by a different command that worked: is that a lesson?
 //     (The same thing started another way was already kept without asking.)
 
@@ -24,11 +25,16 @@ module.exports = function stop(input) {
 
   const reasons = [];
   const waiting = ids.map((id) => record.read(root, id)).filter((rec) => rec && rec.status === 'pending');
-  if (waiting.length) {
-    const rec = waiting[0];
-    reasons.push(`${TAG} The provisional record \`${rec.id}\` (from: "${rec.source}") is still waiting. ` +
-      `Complete it with the recorder: nsit record --id ${rec.id} --rule "..." --why "..." ` +
-      `or, if it is not a lasting rule for this project, run: nsit dismiss ${rec.id}`);
+  for (const rec of waiting) {
+    if (rec.kind === 'lesson') {
+      reasons.push(`${TAG} A possible lesson from this turn is waiting: ${rec.rule} Why: ${rec.why}. ` +
+        `If that is how this project does it, keep it with: nsit record --id ${rec.id} (add --rule "..." or --why "..." to improve the wording). ` +
+        `If it was a one-off, such as a bug that was fixed in between, drop it with: nsit dismiss ${rec.id}`);
+    } else {
+      reasons.push(`${TAG} The provisional record \`${rec.id}\` (from: "${rec.source}") is still waiting. ` +
+        `Complete it with the recorder: nsit record --id ${rec.id} --rule "..." --why "..." ` +
+        `or, if it is not a lasting rule for this project, run: nsit dismiss ${rec.id}`);
+    }
   }
   const lessonsKept = record.readAll(root).filter((r) => r.kind === 'lesson');
   for (const failure of open) {
