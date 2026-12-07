@@ -51,8 +51,9 @@ function isRecorderCommand(command) {
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (!arg.startsWith('--')) {
-      // The only bare word any command takes is a record id.
-      if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(arg)) return false;
+      // The only bare word a command takes is a record id, or for `why` a path in the project.
+      const fits = name === 'why' ? /^[\w.@\/-]{1,300}$/.test(arg) && !arg.split('/').includes('..') : /^[a-z0-9][a-z0-9-]{0,60}$/.test(arg);
+      if (!fits) return false;
       continue;
     }
     const eq = arg.indexOf('=');

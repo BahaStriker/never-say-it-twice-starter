@@ -23,7 +23,7 @@ function recorderHelp() {
 }
 
 // What a new session is told.
-function sessionSummary(records, { promoted = [], unconfirmed = [], overrides = [], imported = 0 } = {}) {
+function sessionSummary(records, { promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
   const active = records.filter((r) => r.status === 'active');
   // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
   // repeated. Everything the record added is, with who said it, when and why.
@@ -53,6 +53,9 @@ function sessionSummary(records, { promoted = [], unconfirmed = [], overrides = 
   }
   if (overrides.length) {
     lines.push('No longer in force, as checked against the project just now:', ...overrides);
+  }
+  for (const rec of idle) {
+    lines.push(`The rule "${rec.rule}" has not come up in ${rec.unused} sessions. If it no longer matters, it is retired with: nsit end ${rec.id} --reason "..."`);
   }
   lines.push(recorderHelp());
   return lines.join('\n');

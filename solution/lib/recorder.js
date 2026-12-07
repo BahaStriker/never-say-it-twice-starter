@@ -6,10 +6,12 @@
 
 const path = require('path');
 const record = require('./record');
-const { projectRoot, today, stamp, isTracked } = require('./project');
+const { projectRoot, today, stamp, isTracked, relative } = require('./project');
+const glob = require('./glob');
 const { scrubberFor } = require('./scrub');
 const { regenerate } = require('./generate');
 const supersede = require('./supersede');
+const full = (rec) => require('./context').full(rec);
 const { TASKS, pathsIn, guessEnd, bansChanging } = require('./detect');
 
 // The flags each command takes. `true` marks a flag without a value.
@@ -21,6 +23,7 @@ const FLAGS = {
   dismiss: {},
   forget: {},
   list: { all: true },
+  why: {},
   help: {},
 };
 
@@ -45,6 +48,7 @@ const USAGE = `nsit: the project's memory, kept in .claude/memory/
   nsit dismiss <id>              drop a provisional record that is not a lasting rule
   nsit forget <id>               delete a record
   nsit list [--all]              show the record (--all includes ended ones)
+  nsit why <path>                the rules that apply to a file, and where each came from
 `;
 
 class Problem extends Error {}
@@ -208,9 +212,7 @@ function show(rec) {
   const trigger = [t.tools && t.tools.join('/'), t.path_glob && `path ${t.path_glob}`, t.command_regex && `command /${t.command_regex}/`,
     t.content_regex && `content /${t.content_regex}/`].filter(Boolean).join(', ');
   // What will happen when a tool call is recognised, so nobody is surprised by a block.
-  let effect = '';
-  if (t.command_regex || t.content_regex) effect = rec.applies_to.some((a) => a.startsWith('task:')) ? 'shown once per session when the task comes up' : 'a matching call is stopped';
-  else if (t.path_glob) effect = rec.kind === 'prohibition' && bansChanging(rec) ? 'every change there is stopped' : 'shown once per session before the first change there';
+  const effect = trigger ? effectOf(rec) : '';
   return [
     `  rule: ${rec.rule}`,
     `  why: ${rec.why || '(none given)'}`,
@@ -259,13 +261,36 @@ function cmdList(root, flags) {
   return records.map((r) => [`${r.id} (${r.status}${r.status === 'active' && r.enforce === 'block' ? ', blocked when broken' : ''})`, ...show(r)].join('\n')).join('\n');
 }
 
+// What a rule does when a tool call is recognised, in a few words.
+function effectOf(rec) {
+  const t = rec.trigger || {};
+  if (t.command_regex || t.content_regex) return rec.applies_to.some((a) => a.startsWith('task:')) ? 'shown once per session when the task comes up' : 'a matching call is stopped';
+  if (t.path_glob) return rec.kind === 'prohibition' && bansChanging(rec) ? 'every change there is stopped' : 'shown once per session before the first change there';
+  return 'kept in CLAUDE.md and told at session start';
+}
+
+function cmdWhy(root, flags, rest) {
+  if (!rest[0]) throw new Problem('give a path: nsit why src/some/file.js');
+  const rel = relative(root, path.resolve(process.cwd(), rest[0]));
+  if (!rel) throw new Problem(`"${rest[0]}" is not inside this project`);
+  const active = record.readAll(root).filter((r) => r.status === 'active');
+  const globsOfRule = (r) => (r.trigger.path_glob ? glob.splitGlobs(r.trigger.path_glob) : globsOf(r.applies_to));
+  const here = active.filter((r) => globsOfRule(r).length && glob.matches(globsOfRule(r), rel));
+  const everywhere = active.filter((r) => !here.includes(r) && r.applies_to.includes('all') && !r.origin);
+  const line = (r) => `  ${full(r)}\n    -> ${effectOf(r)}`;
+  const head = here.length
+    ? `${here.length} rule${here.length === 1 ? ' applies' : 's apply'} to ${rel}${everywhere.length ? `, and ${everywhere.length} to the whole project` : ''}.`
+    : `no rule is specific to ${rel}; ${everywhere.length} appl${everywhere.length === 1 ? 'ies' : 'y'} to the whole project.`;
+  return [head, ...here.map(line), ...(everywhere.length ? ['  For the whole project:', ...everywhere.map(line)] : [])].join('\n');
+}
+
 // Runs one command. Returns { code, text }.
 function run(argv, cwd) {
   try {
     const { command, flags, rest } = parseArgs(argv);
     if (command === 'help') return { code: 0, text: USAGE };
     const root = projectRoot(cwd);
-    const handler = { record: cmdRecord, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget, list: cmdList }[command];
+    const handler = { record: cmdRecord, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget, list: cmdList, why: cmdWhy }[command];
     return { code: 0, text: 'nsit: ' + handler(root, flags, rest) };
   } catch (error) {
     if (error instanceof Problem) return { code: 1, text: 'nsit: ' + error.message };

@@ -38,6 +38,19 @@ module.exports = function sessionStart(input) {
     }
     records = record.readAll(root);
   }
+  // A rule that a tool call or a prompt could bring up, and that has not come up for many
+  // sessions, may not matter any more. It is pointed out; ending it is the person's call.
+  const retireAfter = Number(process.env.NSIT_RETIRE_AFTER) || 20;
+  const idle = [];
+  if (input.source === 'startup' || input.source === 'clear') {
+    for (const rec of records) {
+      const canComeUp = rec.trigger.path_glob || rec.trigger.command_regex || rec.applies_to.some((a) => a !== 'all');
+      if (rec.status !== 'active' || rec.origin || !canComeUp) continue;
+      const counted = record.write(root, { ...rec, unused: rec.unused + 1 });
+      if (counted.unused >= retireAfter) idle.push(counted);
+    }
+    records = record.readAll(root);
+  }
   let overrides = [];
   if (records.length) {
     // Has anything ended, or lost the code it refers to, since last time?
@@ -60,7 +73,7 @@ module.exports = function sessionStart(input) {
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { promoted, unconfirmed, overrides, imported: imported.added.length }),
+      additionalContext: sessionSummary(records, { promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
     },
   };
 };

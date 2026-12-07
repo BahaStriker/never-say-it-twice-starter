@@ -119,6 +119,7 @@ module.exports = function userPromptSubmit(input) {
   const relevant = active.filter((rec) => !session.shown.includes(rec.id) && rec !== corrected &&
     (asked || (!isProjectWide(rec) && isAbout(rec, prompt, promptPaths)))).slice(0, 15);
   if (relevant.length) {
+    for (const rec of relevant) if (rec.unused) record.write(root, { ...rec, unused: 0 });
     parts.push(recallNotice(relevant));
     session.shown.push(...relevant.map((r) => r.id));
   }
