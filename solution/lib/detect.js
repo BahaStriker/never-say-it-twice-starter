@@ -17,7 +17,7 @@ const ABOUT_THIS_TASK = /\b(yet|right now|this (?!project|repo|repository|codeba
 
 // 1a. It says how to carry out this one request: "just tell me, don't change anything",
 //     "only answer the question", "no edits please".
-const FOR_THIS_REQUEST = /^just\s+\w+|^only (answer|tell|show|report|explain|look|read|check|list|describe|say)\b|\b(don't|do not|dont|without) (change|changing|edit|editing|touch|touching|modify|modifying) (anything|any files?|the code|a thing)\b|^no (changes|edits)\b|,\s*no (changes|edits)\b/i;
+const FOR_THIS_REQUEST = /^just\s+\w+|^only (answer|tell|show|report|explain|look|read|check|list|describe|say)\b|\b(don't|do not|dont|without) (change|changing|edit|editing|touch|touching|modify|modifying) (anything|any files?|the code|a thing)\b(?!\s+(in|under|inside|within|below|beneath|from|of)\b)|^no (changes|edits)\b|,\s*no (changes|edits)\b/i;
 
 // "here" on its own is weaker: "use a map here" is about this spot, "moment is deprecated
 // here" is about the project. It only counts when nothing says the sentence lasts.

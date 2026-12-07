@@ -235,3 +235,26 @@ test('a plain request for work is not put to Claude as a possible rule, whatever
     assert.ok(!written(text) && !shown(text), text);
   }
 });
+
+test('"don\'t touch anything in src/billing until ..." is a rule about a place, not a remark about one request', () => {
+  for (const text of ["Please don't touch anything in src/billing until the checkout-redesign branch is merged, because that branch rewrites the billing code.",
+    "Don't change anything under vendor/, it is generated.", "Do not edit any files in the legacy folder until the rewrite ships.",
+    'Never change anything in config/ without asking.']) {
+    assert.ok(written(text), text);
+  }
+  for (const text of ["Just tell me, don't change anything.", "Don't touch anything, only report back.", 'Explain it without changing the code.']) {
+    assert.ok(!written(text) && !shown(text), text);
+  }
+});
+
+test('the sentences the slow scenarios say a rule with are written down by the hook (checked here, not only in real sessions)', () => {
+  // Kept in step with tests/e2e by reading the prompts out of those files.
+  const e2e = path.join(__dirname, '..', 'e2e');
+  const said = [];
+  for (const file of fs.readdirSync(e2e).filter((f) => f.endsWith('.test.js'))) {
+    const text = fs.readFileSync(path.join(e2e, file), 'utf8');
+    for (const m of text.matchAll(/(from now on[^'"`]*?\.|Please don't touch[^'"`]*?code\.)/gi)) said.push(m[1]);
+  }
+  assert.ok(said.length >= 2, 'the prompts were found');
+  for (const sentence of said) assert.ok(written(sentence), sentence);
+});
