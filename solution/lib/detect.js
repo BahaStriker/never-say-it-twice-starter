@@ -6,7 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { git, now, isoDate } = require('./project');
+const { git, now, isoDate, isTracked } = require('./project');
 
 // Wording that marks a decision or an instruction meant to last.
 const DECISION = /\b(don't|do not|dont|never|always|from now on|we agreed|we decided|stop|leave\b.*\balone|use\b.*\b(?:not|instead of|rather than)\b|until|no longer|must not)\b/i;
@@ -120,6 +120,14 @@ function guessWhy(text) {
   return /^(because|since|due to)$/i.test(m[1]) ? m[2].trim() : `${m[1]} ${m[2]}`.trim();
 }
 
+// The commands a line names in backticks, such as `npm test`.
+function commandsIn(text) {
+  return [...String(text).matchAll(/`([^`]+)`/g)].map((m) => m[1].trim())
+    .filter((c) => /^[a-z][\w.-]*(\s+\S+)+$/.test(c) && !c.includes('/'));
+}
+
+const exactCommandRegex = (command) => `(^|[;&|]\\s*)${command.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(\\s|$)`;
+
 // Everything the hook can work out from one sentence, as the start of a record.
 function guessFields(sentence, root) {
   const rule = sentence.replace(/^((oh|ok|okay|also|and|btw|by the way|please|note|fyi|remember|one more thing)[,:]?\s+)+/i, '').trim();
@@ -137,11 +145,14 @@ function guessFields(sentence, root) {
   const swap = rule.match(/\buse\s+[`'"]?([\w.@-]+)[`'"]?,?\s+(?:not|instead of|rather than)\s+[`'"]?([a-z][\w.@-]*)/i);
   if (paths.length) {
     fields.applies_to = paths;
-    fields.depends_on = paths.map((p) => p.replace(/\/\*\*$/, ''));
+    fields.depends_on = paths.map((p) => p.replace(/\/\*\*$/, '')).filter((p) => isTracked(root, p));
     fields.trigger = { tools: ['Edit', 'Write', 'Bash'], path_glob: paths.join(',') };
   } else if (swap) {
     // "use pnpm, not npm": the thing to catch is a command that starts with npm.
     fields.trigger = { tools: ['Bash'], command_regex: `(^|[;&|]\\s*)${swap[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b` };
+  } else if (fields.kind === 'prohibition' && commandsIn(rule).length) {
+    // "never run `git push --force`": exactly that command, not everything like it.
+    fields.trigger = { tools: ['Bash'], command_regex: exactCommandRegex(commandsIn(rule)[0]) };
   } else if (task) {
     fields.applies_to = [`task:${task}`];
     fields.trigger = { tools: ['Bash'], command_regex: TASKS[task].command };
@@ -149,4 +160,4 @@ function guessFields(sentence, root) {
   return fields;
 }
 
-module.exports = { DECISION, TASKS, ownWords, decisionSentences, pathsIn, guessEnd, guessWhy, guessFields };
+module.exports = { DECISION, TASKS, ownWords, decisionSentences, pathsIn, commandsIn, exactCommandRegex, guessEnd, guessWhy, guessFields };

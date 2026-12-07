@@ -120,13 +120,20 @@ test('the next session: the record is kept, written out, and told to Claude with
   assert.ok(said.includes('1 more rule applies only to certain folders or tasks'));
 
   // The provisional record from session one is now active, as the user said it.
-  const billing = record.readAll(project).find((r) => r.id !== pnpm);
+  const billing = record.readAll(project).find((r) => r.said_by === 'user' && r.id !== pnpm);
   assert.strictEqual(billing.status, 'active');
   assert.strictEqual(billing.rule, "Don't touch billing until Friday because finance is auditing it.");
   assert.ok(said.includes('1 rule was noted in an earlier session'), 'the session is told a record was kept unrefined');
+  // CLAUDE.md was read before this hook ran, so the session is told which of its lines no longer counts.
+  assert.ok(said.includes('The line "Run tests with `npm test`." in CLAUDE.md is OUTDATED: replaced by use-pnpm-not-npm-because-lockfile'), said);
 
+  // CLAUDE.md said "Run tests with `npm test`". The newer rule took that line's place:
+  // one line, no contradiction, and no second copy in a generated section.
   const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
   assert.match(md, /^- Use pnpm, not npm\. Why: the lockfile is pnpm's\. \(user, \d{4}-\d{2}-\d{2}\)$/m);
+  assert.strictEqual(md.split('pnpm, not npm').length, 2, 'the rule is in the file once');
+  assert.ok(!md.includes('`npm test`'), 'the outdated line is gone');
+  assert.ok(md.includes('- API handlers live in `src/api/`.'), 'the other lines are untouched');
   assert.ok(!md.includes('billing'));
   assert.ok(fs.readFileSync(path.join(project, '.claude', 'rules', 'nsit-src-billing.md'), 'utf8').includes("Don't touch billing until Friday"));
 

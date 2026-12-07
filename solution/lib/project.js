@@ -61,4 +61,13 @@ function relative(root, file) {
   return rel.split(path.sep).join('/');
 }
 
-module.exports = { projectRoot, memoryDir, sessionDir, git, now, today, isoDate, relative, real };
+// Is this path part of the project's code, as git sees it? A rule should only depend on
+// such paths: a build folder that comes and goes must not make a rule look stale.
+// Outside a git repo, existing is enough.
+function isTracked(root, rel) {
+  const clean = String(rel).replace(/\/\*\*$/, '').replace(/\/+$/, '');
+  if (git(root, ['rev-parse', '--is-inside-work-tree']) === null) return fs.existsSync(path.join(root, clean));
+  return Boolean(git(root, ['ls-files', '--', clean]));
+}
+
+module.exports = { isTracked, projectRoot, memoryDir, sessionDir, git, now, today, isoDate, relative, real };

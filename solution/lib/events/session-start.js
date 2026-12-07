@@ -8,10 +8,14 @@ const state = require('../state');
 const conditions = require('../conditions');
 const { projectRoot } = require('../project');
 const { regenerate, isProjectWide } = require('../generate');
+const { importLines } = require('../imports');
 const { sessionSummary } = require('../context');
 
 module.exports = function sessionStart(input) {
   const root = projectRoot(input.cwd);
+
+  // The lines already in the project's own CLAUDE.md and rules files are rules too.
+  const imported = importLines(root);
   let records = record.readAll(root);
 
   // A record still provisional from an earlier session is kept as the user said it, so
@@ -25,10 +29,11 @@ module.exports = function sessionStart(input) {
   let overrides = [];
   if (records.length) {
     // Has anything ended, or lost the code it refers to, since last time?
-    overrides = conditions.review(root).map(conditions.overrideLine);
+    overrides = [...imported.replaced, ...imported.removed, ...conditions.review(root)].map(conditions.overrideLine);
     regenerate(root);
+    importLines(root);
     records = record.readAll(root);
-    // A new or restarted conversation has only been shown what this summary holds:
+    // A new or restarted conversation has only been shown CLAUDE.md and this summary:
     // the rules for the whole project.
     const session = state.load(input.session_id);
     const shown = records.filter((r) => r.status === 'active' && isProjectWide(r)).map((r) => r.id);
@@ -38,7 +43,7 @@ module.exports = function sessionStart(input) {
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { promoted, overrides }),
+      additionalContext: sessionSummary(records, { promoted, overrides, imported: imported.added.length }),
     },
   };
 };

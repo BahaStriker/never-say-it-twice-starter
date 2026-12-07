@@ -10,6 +10,7 @@ const path = require('path');
 const record = require('./record');
 const { git, today } = require('./project');
 const { regenerate } = require('./generate');
+const { importLines } = require('./imports');
 
 // The reason an end condition is met, or null while it is not.
 function endReason(predicate, root) {
@@ -75,7 +76,7 @@ function staleReason(rec, root) {
   for (const dep of rec.depends_on || []) {
     const symbol = dep.match(/^symbol:([^@]+)@(.+)$/);
     const file = symbol ? symbol[2] : dep;
-    if (!symbol && !/[\/.]/.test(file)) continue; // a command, not a path
+    if (!symbol && (!/[\/.]/.test(file) || /\s/.test(file))) continue; // a command, not a path
     if (/[*?{]/.test(file)) continue;
     const full = path.join(root, file);
     if (!fs.existsSync(full)) {
@@ -107,17 +108,24 @@ function check(rec, root) {
 // Returns the records that ended or went stale.
 function review(root) {
   const changed = record.readAll(root).map((rec) => check(rec, root)).filter(Boolean);
-  if (changed.length) regenerate(root);
+  if (changed.length) {
+    regenerate(root);
+    importLines(root); // a line rewritten in place is a line to keep track of
+  }
   return changed;
 }
 
 // One line telling Claude that a rule no longer holds, whatever older text still says.
 function overrideLine(rec) {
+  if (rec.status === 'superseded') {
+    return `- The line "${rec.rule}"${rec.origin ? ` in ${rec.origin}` : ''} is OUTDATED: ${rec.ended_reason}. Ignore it, even where it still shows. (id: ${rec.id})`;
+  }
   const what = rec.status === 'stale' ? 'is STALE' : 'has ENDED';
   const hint = rec.status === 'stale'
     ? ` It is no longer enforced. If it should follow the code, record it again for the new place with \`nsit record --supersedes ${rec.id} ...\`.`
     : ' Ignore it, even if CLAUDE.md or an earlier message still shows it.';
-  return `- The rule "${rec.rule}" ${what}: ${rec.ended_reason}.${hint} (id: ${rec.id})`;
+  const inPlace = rec.origin ? ` Its line in ${rec.origin} was ${/ moved to /.test(rec.ended_reason) ? 'updated to the new path' : 'taken out'}.` : '';
+  return `- The rule "${rec.rule}" ${what}: ${rec.ended_reason}.${rec.origin ? inPlace : hint} (id: ${rec.id})`;
 }
 
 module.exports = { endReason, branchMerged, movedTo, staleReason, check, review, overrideLine };

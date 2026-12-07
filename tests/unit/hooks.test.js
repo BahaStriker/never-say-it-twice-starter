@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
-const { recordedInput, runHook, REPO } = require('../helpers/run-hook');
+const { recordedInput, runHook, newSession, removeSession, REPO } = require('../helpers/run-hook');
 const { makeFixture, removeFixture, allFiles } = require('../helpers/fixture');
 
 const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop'];
@@ -19,17 +19,22 @@ test('hooks.json: every event runs run.js, guarded so a missing node never break
   }
 });
 
-test('SessionStart: answers with [nsit] context and writes nothing into the project', (t) => {
+test('SessionStart: answers with [nsit] context, takes the project\'s own lines into the record and leaves its files alone', (t) => {
   const project = makeFixture();
-  t.after(() => removeFixture(project));
+  const session = newSession();
+  t.after(() => { removeFixture(project); removeSession(session); });
   const before = allFiles(project).sort();
+  const own = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
 
-  const result = runHook('SessionStart', recordedInput('session-start', { project }));
+  const result = runHook('SessionStart', recordedInput('session-start', { project, session }));
 
   assert.strictEqual(result.code, 0);
   assert.strictEqual(result.json.hookSpecificOutput.hookEventName, 'SessionStart');
-  assert.match(result.json.hookSpecificOutput.additionalContext, /^\[nsit\] /);
-  assert.deepStrictEqual(allFiles(project).sort(), before);
+  assert.match(result.context, /^\[nsit\] Project memory is on\./);
+  assert.ok(result.context.includes('2 instruction lines from the project\'s own instruction files are now tracked'));
+  assert.strictEqual(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), own, 'CLAUDE.md is byte for byte as it was');
+  const added = allFiles(project).sort().filter((f) => !before.includes(f)).map((f) => path.relative(project, f));
+  assert.deepStrictEqual(added, ['.claude/memory/api-handlers-live-src-api.md', '.claude/memory/run-tests-npm-test.md']);
 });
 
 test('bad input never breaks a session: exit 0 and no output', () => {

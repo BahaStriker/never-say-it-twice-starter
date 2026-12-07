@@ -10,6 +10,7 @@ const { isRecorderCommand } = require('../allow');
 const { projectRoot } = require('../project');
 const record = require('../record');
 const lessons = require('../lessons');
+const supersede = require('../supersede');
 const { regenerate } = require('../generate');
 const { scrubberFor } = require('../scrub');
 const { TAG, full } = require('../context');
@@ -48,10 +49,14 @@ module.exports = function postToolUse(input) {
       const all = record.readAll(root);
       const lesson = lessons.lessonFrom(fixed, worked, all.map((r) => r.id));
       if (!all.some((r) => ['active', 'pending'].includes(r.status) && r.rule === lesson.rule)) {
-        const saved = record.write(root, lesson);
+        let saved = record.write(root, lesson);
+        // An older line that still says to use the command that failed is replaced, in place.
+        const olds = supersede.outdatedBy(saved, all);
+        if (olds.length) saved = supersede.replace(root, saved, olds);
         regenerate(root);
         session.shown.push(saved.id);
-        parts.push([`${TAG} Lesson kept for later sessions, from the failure and the fix just seen:`, full(saved)].join('\n'));
+        parts.push([`${TAG} Lesson kept for later sessions, from the failure and the fix just seen:`, full(saved),
+          ...olds.map((old) => `It replaces "${old.rule}"${old.origin ? `, whose line in ${old.origin} was rewritten in place` : ''}. Ignore that older line, even where it still shows.`)].join('\n'));
       }
     }
     session.failures = recent.filter((f) => f !== fixed);

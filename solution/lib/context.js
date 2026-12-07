@@ -23,18 +23,21 @@ function recorderHelp() {
 }
 
 // What a new session is told.
-function sessionSummary(records, { promoted = [], overrides = [] } = {}) {
+function sessionSummary(records, { promoted = [], overrides = [], imported = 0 } = {}) {
   const active = records.filter((r) => r.status === 'active');
-  const wide = active.filter(isProjectWide);
-  const scoped = active.length - wide.length;
+  // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
+  // repeated. Everything the record added is, with who said it, when and why.
+  const wide = active.filter((r) => isProjectWide(r) && r.said_by !== 'CLAUDE.md');
+  const scoped = active.filter((r) => !isProjectWide(r)).length;
   const lines = [];
-  if (!active.length) {
-    lines.push(`${TAG} Project memory is on. ${records.length ? 'No rules are in force right now.' : 'No rules are recorded for this project yet.'}`);
-  } else {
+  if (wide.length) {
     lines.push(`${TAG} Project memory. These rules were agreed for this project and are in force:`);
     lines.push(...wide.map(full));
-    if (scoped) lines.push(`${scoped} more rule${scoped === 1 ? ' applies' : 's apply'} only to certain folders or tasks; ${scoped === 1 ? 'it is' : 'they are'} shown when that folder or task comes up.`);
+  } else {
+    lines.push(`${TAG} Project memory is on.${active.length ? '' : ' No rules are in force right now.'}`);
   }
+  if (scoped) lines.push(`${scoped} more rule${scoped === 1 ? ' applies' : 's apply'} only to certain folders or tasks; ${scoped === 1 ? 'it is' : 'they are'} shown when that folder or task comes up.`);
+  if (imported) lines.push(`${imported} instruction line${imported === 1 ? '' : 's'} from the project's own instruction files ${imported === 1 ? 'is' : 'are'} now tracked in the record, so a line that goes out of date can be replaced where it stands.`);
   if (promoted.length) {
     const n = promoted.length;
     lines.push(`${n} rule${n === 1 ? ' was' : 's were'} noted in an earlier session and kept in the user's own words. ` +

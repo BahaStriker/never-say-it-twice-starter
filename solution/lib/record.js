@@ -14,14 +14,18 @@ const ENFORCE = ['remind', 'block'];
 const SAID_BY = ['user', 'CLAUDE.md', 'observed-failure', 'Claude'];
 
 // Front matter keys, in the order they are written.
-const KEYS = ['id', 'rule', 'why', 'kind', 'status', 'enforce', 'said_by', 'date', 'source',
+const KEYS = ['id', 'rule', 'why', 'kind', 'status', 'enforce', 'said_by', 'date', 'source', 'origin', 'origin_line',
   'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'supersedes', 'ended_reason'];
 const TRIGGER_KEYS = ['tools', 'path_glob', 'command_regex', 'content_regex'];
 
 function blank() {
   return {
     id: '', rule: '', why: '', kind: 'decision', status: 'pending', enforce: 'remind',
-    said_by: 'user', date: '', source: '', applies_to: ['all'], trigger: {},
+    said_by: 'user', date: '', source: '',
+    // For a rule whose line stands in one of the project's own files (CLAUDE.md, a rules
+    // file) rather than in the generated section: which file, and the line as it stands.
+    origin: '', origin_line: '',
+    applies_to: ['all'], trigger: {},
     ends_when: [], depends_on: [], broken_count: 0, supersedes: '', ended_reason: '',
   };
 }
@@ -101,8 +105,9 @@ function endWords(predicate) {
 }
 
 function sourceWords(rec) {
-  const who = WHO[rec.said_by] || rec.said_by;
-  const quote = rec.source ? `: "${rec.source.replace(/[.\s]+$/, '')}"` : '';
+  const who = rec.said_by === 'CLAUDE.md' && rec.origin ? `the project's own ${rec.origin}` : WHO[rec.said_by] || rec.said_by;
+  // For a line taken from CLAUDE.md the rule is the quote; saying it twice helps nobody.
+  const quote = rec.source && rec.source !== rec.rule ? `: "${rec.source.replace(/[.\s]+$/, '')}"` : '';
   return `${who} on ${rec.date}${quote}`;
 }
 

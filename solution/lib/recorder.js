@@ -6,9 +6,10 @@
 
 const path = require('path');
 const record = require('./record');
-const { projectRoot, today } = require('./project');
+const { projectRoot, today, isTracked } = require('./project');
 const { scrubberFor } = require('./scrub');
 const { regenerate } = require('./generate');
+const supersede = require('./supersede');
 const { TASKS, pathsIn, guessEnd } = require('./detect');
 
 // The flags each command takes. `true` marks a flag without a value.
@@ -129,7 +130,9 @@ function cmdRecord(root, flags) {
   if (flags['applies-to'] !== undefined) {
     rec.applies_to = list(clean(flags['applies-to']));
     rec.trigger = defaultTrigger(rec.applies_to);
-    if (flags['depends-on'] === undefined) rec.depends_on = globsOf(rec.applies_to).map((g) => g.replace(/\/?\*+.*$/, '')).filter(Boolean);
+    if (flags['depends-on'] === undefined) {
+      rec.depends_on = globsOf(rec.applies_to).map((g) => g.replace(/\/?\*+.*$/, '')).filter((p) => p && isTracked(root, p));
+    }
   }
   if (flags.tools !== undefined) rec.trigger.tools = list(flags.tools);
   for (const [flag, key] of [['path-glob', 'path_glob'], ['command-regex', 'command_regex'], ['content-regex', 'content_regex']]) {
@@ -185,12 +188,15 @@ function cmdRecord(root, flags) {
 
   if (!rec.id) rec.id = record.makeId(rec.rule, all.map((r) => r.id));
   if (rec.status === 'pending' || isNew) rec.status = 'active';
-  const saved = record.write(root, rec);
-  if (replaced && replaced.id !== saved.id) {
-    record.write(root, { ...replaced, status: 'superseded', ended_reason: `replaced by ${saved.id} on ${today()}` });
-  }
+  let saved = record.write(root, rec);
+  // The rule it replaces: the one named, and any that still says to do what this one says not to.
+  const olds = [...(replaced ? [replaced] : []), ...supersede.outdatedBy(saved, record.readAll(root)).filter((r) => !replaced || r.id !== replaced.id)];
+  if (olds.length) saved = supersede.replace(root, saved, olds);
   const changed = regenerate(root);
-  return [`saved ${saved.id} (${saved.status})${note}`, ...show(saved), wrote(saved, changed)].join('\n');
+  saved = record.read(root, saved.id);
+  return [`saved ${saved.id} (${saved.status})${note}`, ...show(saved),
+    ...olds.map((old) => `  replaces: ${old.id} ("${old.rule}")${old.origin ? `, whose line in ${old.origin} was rewritten in place` : ''}`),
+    wrote(saved, changed)].join('\n');
 }
 
 function show(rec) {
