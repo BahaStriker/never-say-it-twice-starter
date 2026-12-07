@@ -126,6 +126,20 @@ means the docs say so and I did not test it.
   one-line `CLAUDE.md`, `@AGENTS.md`.
 - Real instruction files wrap their bullets at 80 columns. A bullet is several lines.
 
+### Found during the review round
+
+- **Claude chains and pipes.** In real sessions a test run looks like
+  `ls tests; python3 -m unittest discover -v -s tests 2>&1 | tail -30`, and sometimes two
+  attempts share one line, separated by `echo ---`. A hook that reads only the first
+  command of a line, or only the exit code, sees none of it.
+- **Some tools exit 0 after doing nothing.** `python3 -m unittest discover` on Python 3.9
+  prints "Ran 0 tests ... OK" and exits 0.
+- **An interactive session starts with the folder-trust question,** and its default
+  answer is "No, exit". A script cannot answer it for the person, so interactive runs are
+  driven by hand (`docs/interactive-run.md`).
+- **The `>` in `2>&1` is not a write.** Obvious, but my first matcher took any `>` in a
+  command for output redirected into a file.
+
 ### `claude plugin eval`
 
 Not used for the main tests. Each run is one session in an empty workspace, and no
@@ -218,3 +232,35 @@ Changes made while building, each because a test or a real session showed the ne
 22. **A prohibition stops every change in its folder only when it bans changing that
     folder.** "Never add a dependency to src/mcp", recorded for `src/mcp/**`, is shown
     once before the first change there instead. The recorder says which it is.
+
+Changes made in the review round (each with a test that failed first):
+
+23. **Failures are read from the output as well as from the exit code,** by a fixed list
+    of signs, for every command that is an attempt at a task and not a look around.
+24. **Commands are grouped by the task they are for** (test, build, lint, run, install,
+    migrate). Attempts at one task that end in a clean success are noted as a provisional
+    lesson, which Claude keeps or drops once at the end of the turn. The earlier rule
+    (same thing started another way: kept without asking) stays.
+25. **The command a line is "about" is its last part that is an attempt at a task,** not
+    its first word. Two attempts in one line are told apart by what the output shows after
+    the last failure.
+26. **`unconfirmed`, a new status.** A provisional record that nobody completed becomes a
+    rule by itself only when its words leave no doubt. Otherwise it is kept, shown once,
+    never written out or enforced, and dropped after two sessions.
+27. **One-off remarks are rejected before anything is written or shown:** "never mind",
+    "always the same error", "just ... this time", an instruction for one request ("just
+    tell me, don't change anything"), a symptom ("it always crashes").
+28. **A bare "don't ..." is written down by the hook only when a place, an end or a reason
+    anchors it;** otherwise Claude is shown it.
+29. **The hook guesses the why** from the sentence, and writes "not stated by the user"
+    when there is none.
+30. **A folder named with its parent is scoped to the folder only.**
+31. **`said_by` carries the name git has,** and `date` the time in UTC to the minute. The
+    generated line ends with both, in square brackets.
+32. **What a rule outdates is read from the user's own words as well as from the rule,**
+    and from "do not use X", "stop using X", "X is deprecated", so a reworded rule still
+    replaces the line it contradicts.
+33. **The check "all, but the quote names a path" does not apply to lessons:** a file in
+    the failed command is not where the lesson applies.
+34. **Two extensions:** `nsit why <path>`, and a count of sessions in which a rule did not
+    come up, with a pointer in the summary after 20.
