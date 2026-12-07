@@ -162,7 +162,9 @@ function cmdRecord(root, flags) {
     if (scope === 'all' || /^task:[a-z][a-z0-9-]*$/.test(scope)) continue;
     if (path.isAbsolute(scope) || scope.includes('..')) problems.push(`--applies-to "${scope}": give a path inside the project, such as src/billing/**`);
   }
-  if (rec.applies_to.includes('all') && !flags['project-wide']) {
+  // (Not for a lesson: its source is the command that failed, and a file named in that
+  // command is not where the lesson applies.)
+  if (rec.applies_to.includes('all') && !flags['project-wide'] && rec.kind !== 'lesson') {
     const named = pathsIn(`${rec.source} ${rec.rule}`, root);
     if (named.length) {
       problems.push(`--applies-to is "all", but the rule names ${named.map((n) => `\`${n.replace(/\/\*\*$/, '')}\``).join(', ')}, which exists. ` +

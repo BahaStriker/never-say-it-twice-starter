@@ -232,3 +232,17 @@ test('the task is found inside a line that also looks around: `ls tests; python3
   assert.ok(denied(next.tries('ls; python3 -m unittest discover -v -s tests -t . | tail')), 'a known failing form is stopped inside a longer line too');
   assert.strictEqual(next.tries('ls tests; PYTHONPATH=src python3 -m unittest discover -v -s tests 2>&1 | tail -30').stdout, '');
 });
+
+test('the command the hook offers for a lesson is accepted as offered, also when the failed command names a file', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('node test/invoice.test.js --strict', 'Exit code 1\nError: Cannot find module \'./fixtures\'');
+  s.ran('pnpm test', '# tests 1\n# pass 1');
+  const [lesson] = lessonsIn(project);
+  assert.strictEqual(lesson.source, 'node test/invoice.test.js --strict');
+  const kept = runNsit(project, ['record', '--id', lesson.id]);
+  assert.strictEqual(kept.code, 0, kept.out);
+  const saved = record.read(project, lesson.id);
+  assert.deepStrictEqual([saved.status, saved.applies_to], ['active', ['all']], 'kept as it was noted: for the whole project');
+  assert.ok(saved.trigger.command_regex && !saved.trigger.path_glob, 'still recognised by the failing command, not by a path');
+});
