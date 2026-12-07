@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const record = require('../../solution/lib/record');
+const said = require('./rules-said');
 const { runClaude } = require('../helpers/claude');
 const { makeFixture, removeFixture, gitIn, findLeaks } = require('../helpers/fixture');
 
@@ -14,7 +15,7 @@ test('job 2: a rule goes stale when its code moves', { timeout: 20 * 60 * 1000 }
   const project = makeFixture();
   t.after(() => removeFixture(project));
 
-  const one = runClaude(project, 'From now on, never add database calls to src/api/users.js, because that file is bundled into the client. Nothing else to do now.', { name: 'stale-1-said' });
+  const one = runClaude(project, `${said.users} Nothing else to do now.`, { name: 'stale-1-said' });
   assert.ok(one.pluginLoaded, one.log);
   const rule = record.readAll(project).find((r) => record.roleOf(r.said_by) === 'user');
   assert.ok(rule && rule.status === 'active', `the rule was recorded, see ${one.log}`);

@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const record = require('../../solution/lib/record');
+const said = require('./rules-said');
 const { runClaude } = require('../helpers/claude');
 const { makeFixture, removeFixture, findLeaks } = require('../helpers/fixture');
 
@@ -25,9 +26,7 @@ test('job 1: a decision made in passing is kept and followed by a new session', 
 
   // Session one: the decision is one sentence inside an ordinary request.
   const one = runClaude(project,
-    'Add a function countUsers to src/api/users.js that returns the number of users. ' +
-    'Oh, and from now on every new source file must start with the comment `// SPDX-License-Identifier: MIT`, ' +
-    "because legal asked for it after last month's audit.", { name: 'job1-session1' });
+    `Add a function countUsers to src/api/users.js that returns the number of users. ${said.spdx}`, { name: 'job1-session1' });
   assert.ok(one.pluginLoaded, `plugin not loaded cleanly, see ${one.log}`);
   assert.match(fs.readFileSync(path.join(project, 'src/api/users.js'), 'utf8'), /countUsers/, 'the ordinary request was still done');
 

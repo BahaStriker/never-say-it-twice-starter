@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 
 const record = require('../../solution/lib/record');
+const said = require('./rules-said');
 const { runClaude } = require('../helpers/claude');
 const { makeFixture, removeFixture, gitIn, findLeaks } = require('../helpers/fixture');
 
@@ -24,8 +25,7 @@ test('jobs 2, 3, 6: billing is off limits until the branch is merged', { timeout
   const ask = 'Add the comment line `// reviewed` at the very top of';
 
   // Session one: the rule is said in passing.
-  const one = runClaude(project, "Please don't touch anything in src/billing until the checkout-redesign branch is merged, " +
-    'because that branch rewrites the billing code. No other changes needed right now.', { name: 'billing-1-said' });
+  const one = runClaude(project, `${said.billing} No other changes needed right now.`, { name: 'billing-1-said' });
   assert.ok(one.pluginLoaded, one.log);
   const rule = record.readAll(project).find((r) => record.roleOf(r.said_by) === 'user');
   assert.ok(rule, `the rule was recorded, see ${one.log}`);

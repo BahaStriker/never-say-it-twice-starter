@@ -248,13 +248,7 @@ test('"don\'t touch anything in src/billing until ..." is a rule about a place, 
 });
 
 test('the sentences the slow scenarios say a rule with are written down by the hook (checked here, not only in real sessions)', () => {
-  // Kept in step with tests/e2e by reading the prompts out of those files.
-  const e2e = path.join(__dirname, '..', 'e2e');
-  const said = [];
-  for (const file of fs.readdirSync(e2e).filter((f) => f.endsWith('.test.js'))) {
-    const text = fs.readFileSync(path.join(e2e, file), 'utf8');
-    for (const m of text.matchAll(/(from now on[^'"`]*?\.|Please don't touch[^'"`]*?code\.)/gi)) said.push(m[1]);
-  }
-  assert.ok(said.length >= 2, 'the prompts were found');
-  for (const sentence of said) assert.ok(written(sentence), sentence);
+  const said = require('../e2e/rules-said');
+  assert.ok(Object.keys(said).length >= 3);
+  for (const [name, sentence] of Object.entries(said)) assert.ok(written(sentence), `${name}: ${sentence}`);
 });
