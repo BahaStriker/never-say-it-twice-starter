@@ -54,6 +54,10 @@ const ASKS_FOR_WORK = new RegExp('^(' + [
   'optimi[sz]e', 'speed', 'reduce', 'increase', 'limit', 'validate', 'document', 'describe', 'summari[sz]e', 'review', 'compare',
   'investigate', 'reproduce', 'trace', 'profile', 'mock', 'stub', 'seed', 'reset', 'restart', 'start', 'launch', 'continue', 'finish',
   'undo', 'redo', 'copy', 'paste', 'import', 'export', 'parse', 'serialize', 'encode', 'decode', 'scaffold', 'bootstrap', 'help',
+  'append', 'prepend', 'insert', 'apply', 'attach', 'adjust', 'align', 'annotate', 'duplicate', 'embed', 'expose', 'fill', 'flip',
+  'hoist', 'improve', 'include', 'inject', 'introduce', 'modify', 'normali[sz]e', 'polish', 'rebase', 'register', 'reorder', 'repair',
+  'resolve', 'restore', 'restructure', 'save', 'scan', 'search', 'select', 'send', 'shorten', 'squash', 'strip', 'sync', 'toggle',
+  'trim', 'tweak', 'unify', 'verify', 'compute', 'calculate', 'measure', 'translate', 'uncomment', 'edit',
 ].join('|') + ')\\b', 'i');
 // ...unless it also says how the project does things: "run migrations through the script, not by hand".
 const SAYS_HOW = /,\s*not\b|\b(rather than|instead of|because|always|never)\b/i;

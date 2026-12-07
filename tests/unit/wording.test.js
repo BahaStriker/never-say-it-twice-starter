@@ -227,3 +227,11 @@ test('a bare "don\'t ..." with nothing that says it lasts is put to Claude, not 
     assert.ok(written(text), text);
   }
 });
+
+test('a plain request for work is not put to Claude as a possible rule, whatever verb it starts with', () => {
+  for (const text of ['Append the line <!-- checked --> at the end of docs/migration.md.', 'Insert a blank line after the imports in the handler.',
+    'Apply the same change to the other two handlers.', 'Trim the trailing whitespace in the config file.', 'Verify that the build output still loads.',
+    'Squash the last three commits into one.', 'Normalize the line endings in the fixtures.', 'Translate the error messages into French.']) {
+    assert.ok(!written(text) && !shown(text), text);
+  }
+});
