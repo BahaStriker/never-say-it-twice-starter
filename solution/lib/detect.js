@@ -227,7 +227,10 @@ function pathsIn(text, root, { bare = true } = {}) {
       if (BEFORE_A_PLACE.has(before) || AFTER_A_PLACE.has(after) || offLimits) add(`${hits[0]}/**`);
     }
   });
-  return found;
+  // "The legacy folder under web" names web/legacy and, in passing, web. The rule is about
+  // the more specific one: a folder is dropped when something inside it was named too.
+  const inside = (glob, folder) => glob !== folder && glob.startsWith(folder.replace(/\*\*$/, ''));
+  return found.filter((folder) => !folder.endsWith('/**') || !found.some((other) => inside(other, folder)));
 }
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
