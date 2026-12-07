@@ -47,7 +47,8 @@ const runnerOf = (command) => tidy(command).replace(/^(\w+=\S*\s+)+/, '').split(
 
 // The line of the failure that says the most.
 function firstErrorLine(error) {
-  const lines = String(error || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^Exit code \d+$/.test(l));
+  // Not the "Exit code" line, and not the lines where npm echoes the script it is about to run.
+  const lines = String(error || '').split('\n').map((l) => l.trim()).filter((l) => l && !/^Exit code \d+$/.test(l) && !l.startsWith('>'));
   return (lines.find((l) => /err|not found|no such|cannot|can't|failed|unknown|missing|denied|invalid/i.test(l)) || lines[0] || 'no output').slice(0, 160);
 }
 

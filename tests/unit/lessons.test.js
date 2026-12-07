@@ -57,6 +57,12 @@ test('the same thing started another way is recognised; different things are not
   for (const miss of ['pnpm test', 'npm testing', 'npm run build', 'echo npm test']) assert.ok(!regex.test(miss), miss);
 });
 
+test('the first error line is the error, not npm echoing the script', () => {
+  const out = "Exit code 1\n\n> shop@ test\n> node -e \"console.error('ERR_NEEDS_STAGING: no database'); process.exit(1)\"\n\nERR_NEEDS_STAGING: no database";
+  assert.strictEqual(lessons.firstErrorLine(out), 'ERR_NEEDS_STAGING: no database');
+  assert.strictEqual(lessons.firstErrorLine('Exit code 2'), 'no output');
+});
+
 test('job 4: a failure is noted in the session only; the fix that follows becomes a lesson', (t) => {
   const { project, open } = setup(t);
   const s = open();
