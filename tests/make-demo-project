@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# tests/make-demo-project: makes a small project to try the plugin on by hand, and prints
+# its folder. It is the same fixture the tests use: a tiny shop backend that only works
+# with pnpm, with src/api and src/billing, a CLAUDE.md that wrongly says "npm test", and a
+# branch called checkout-redesign that is not merged yet.
+#   ./try-plugin "$(tests/make-demo-project)"
+set -euo pipefail
+cd "$(dirname "$0")/.."
+node -e '
+const fs = require("fs"), path = require("path");
+const { makeFixture, gitIn } = require("./tests/helpers/fixture");
+const dir = makeFixture();
+gitIn(dir, "checkout", "-q", "-b", "checkout-redesign");
+fs.writeFileSync(path.join(dir, "src/billing/checkout.js"), "exports.v2 = true;\n");
+gitIn(dir, "add", "src/billing/checkout.js");
+gitIn(dir, "commit", "-q", "-m", "Redesign checkout");
+gitIn(dir, "checkout", "-q", "main");
+console.log(dir);'
