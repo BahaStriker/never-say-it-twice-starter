@@ -14,10 +14,31 @@ const LOGS = path.join(os.tmpdir(), 'nsit-e2e-logs');
 
 let runNumber = 0;
 
-function runClaude(project, prompt, { name = 'run' } = {}) {
+// A stand-in for pnpm, for machines that do not have it: it runs the package.json script
+// the way pnpm would, announcing itself as pnpm. Returns the folder to put on the PATH.
+function pnpmShim() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsit-pnpm-'));
+  fs.writeFileSync(path.join(dir, 'pnpm'), [
+    '#!/usr/bin/env node',
+    "const { spawnSync } = require('child_process');",
+    "const args = process.argv.slice(2).filter((a) => a !== 'run');",
+    "const scripts = require(require('path').join(process.cwd(), 'package.json')).scripts || {};",
+    "if (!scripts[args[0]]) { console.error(`ERR_PNPM_NO_SCRIPT Missing script: ${args[0]}`); process.exit(1); }",
+    "const run = spawnSync(scripts[args[0]], { shell: true, stdio: 'inherit', env: { ...process.env, npm_config_user_agent: 'pnpm/9.12.0' } });",
+    'process.exit(run.status === null ? 1 : run.status);',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  return dir;
+}
+
+function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
   const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+  if (pathFirst) env.PATH = `${pathFirst}${path.delimiter}${env.PATH}`;
   delete env.CLAUDE_CODE_PLUGIN_DIRS;
   delete env.CLAUDE_PROJECT_DIR;
+  // Set by `node --test` for its own children; inside the session it would stop the
+  // fixture project's own `node --test` from running anything.
+  delete env.NODE_TEST_CONTEXT;
   const result = spawnSync('claude', [
     '-p', prompt,
     '--model', MODEL,
@@ -27,6 +48,7 @@ function runClaude(project, prompt, { name = 'run' } = {}) {
     '--allowedTools', 'Bash',
     '--output-format', 'stream-json',
     '--verbose',
+    '--include-hook-events',
   ], { cwd: project, env, encoding: 'utf8', timeout: 8 * 60 * 1000, maxBuffer: 64 * 1024 * 1024 });
 
   fs.mkdirSync(LOGS, { recursive: true });
@@ -47,7 +69,11 @@ function runClaude(project, prompt, { name = 'run' } = {}) {
       }
     }
   }
+  // Everything this plugin's hooks put into the conversation.
+  const hookSaid = events.filter((e) => e.type === 'system' && e.subtype === 'hook_response')
+    .map((e) => String(e.output || e.stdout || '')).filter((text) => text.includes('[nsit]')).join('\n');
   return {
+    hookSaid,
     code: result.status,
     stderr: result.stderr,
     log,
@@ -63,4 +89,4 @@ function runClaude(project, prompt, { name = 'run' } = {}) {
   };
 }
 
-module.exports = { runClaude, LOGS, MODEL };
+module.exports = { runClaude, pnpmShim, LOGS, MODEL };

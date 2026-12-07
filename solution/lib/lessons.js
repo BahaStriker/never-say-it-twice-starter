@@ -22,7 +22,18 @@ const PACKAGE_MANAGERS = ['pnpm', 'yarn', 'npm', 'bun'];
 // Commands that fail as a matter of course, such as a search that finds nothing.
 const ROUTINE = /^(grep|rg|egrep|test|\[|ls|cat|find|diff|which|command -v|git (diff|grep|show|log|status)|stat|head|tail)\b/;
 
-const tidy = (command) => String(command).trim().replace(/^(cd\s+\S+\s*&&\s*)+/, '').replace(/\s+/g, ' ');
+// The command itself: without a leading `cd dir &&`, and without whatever its output is
+// piped or redirected into ("npm test 2>&1 | tail -30" is "npm test").
+const tidy = (command) => String(command).trim()
+  .replace(/^(cd\s+\S+\s*(&&|;)\s*)+/, '')
+  .split(/\s*(?:\|\||\||;|\d?>&\d|\d?>>?)\s*/)[0]
+  .replace(/\s+/g, ' ').trim();
+
+// A command whose exit code is hidden, by a pipe or by something run after it, can fail
+// without Claude Code calling it a failure. Then the output has to say so.
+const HIDES_EXIT_CODE = /\||;|\|\|/;
+const FAILURE_SIGNS = /(^|\n)\s*(npm ERR!|ERR_[A-Z0-9_]+|Error:|error:|fatal:|FAILED\b)|command not found|No such file or directory|Cannot find module|ELIFECYCLE|exited with code [1-9]/;
+const failedQuietly = (command, output) => HIDES_EXIT_CODE.test(String(command)) && FAILURE_SIGNS.test(String(output));
 
 // The command without its environment settings and without the tool that starts it.
 function normalise(command) {
@@ -84,4 +95,4 @@ function lessonFrom(failure, worked, taken) {
   };
 }
 
-module.exports = { WINDOW, normalise, firstErrorLine, commandRegex, isRoutine, fixes, lessonFrom, tidy };
+module.exports = { WINDOW, normalise, firstErrorLine, commandRegex, isRoutine, fixes, lessonFrom, tidy, failedQuietly };

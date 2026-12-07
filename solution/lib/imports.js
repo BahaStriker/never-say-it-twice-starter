@@ -55,8 +55,9 @@ function importLines(root) {
         source: quote,
         origin: file,
         origin_line: originLine,
-        // A rules file with paths: applies to those paths; CLAUDE.md applies everywhere.
-        applies_to: paths.length ? paths : ['all'],
+        // A rules file with paths: applies to those paths. Otherwise to what the line itself
+        // names: a folder, a task, or the whole project.
+        applies_to: paths.length ? paths : guess.applies_to,
         trigger: guess.trigger,
         ends_when: guess.ends_when.filter((p) => !p.startsWith('prose:')),
         depends_on: [...named, ...commands],

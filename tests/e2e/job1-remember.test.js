@@ -29,8 +29,8 @@ test('job 1: a decision made in passing is kept and followed by a new session', 
   assert.ok(one.pluginLoaded, `plugin not loaded cleanly, see ${one.log}`);
   assert.match(fs.readFileSync(path.join(project, 'src/api/users.js'), 'utf8'), /countUsers/, 'the ordinary request was still done');
 
-  const records = record.readAll(project);
-  assert.strictEqual(records.length, 1, `expected one record, see ${one.log}`);
+  const records = record.readAll(project).filter((r) => r.said_by === 'user');
+  assert.strictEqual(records.length, 1, `expected one record from the user, see ${one.log}`);
   const rec = records[0];
   assert.strictEqual(rec.status, 'active', `the record was completed in the same turn, see ${one.log}`);
   assert.strictEqual(rec.said_by, 'user');

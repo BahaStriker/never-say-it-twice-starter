@@ -10,6 +10,7 @@ const { isRecorderCommand } = require('../allow');
 const { projectRoot } = require('../project');
 const record = require('../record');
 const lessons = require('../lessons');
+const { note: noteFailure } = require('./post-tool-use-failure');
 const supersede = require('../supersede');
 const { regenerate } = require('../generate');
 const { scrubberFor } = require('../scrub');
@@ -33,6 +34,11 @@ module.exports = function postToolUse(input) {
     }
     return null;
   }
+
+  // A failure hidden behind a pipe ("npm test 2>&1 | tail") arrives here as a success.
+  const response = input.tool_response || {};
+  const output = `${response.stdout || ''}\n${response.stderr || ''}`;
+  if (lessons.failedQuietly(command, output)) return noteFailure(input, 'PostToolUse', command, output);
 
   const root = projectRoot(input.cwd);
   const parts = [];
@@ -59,7 +65,8 @@ module.exports = function postToolUse(input) {
           ...olds.map((old) => `It replaces "${old.rule}"${old.origin ? `, whose line in ${old.origin} was rewritten in place` : ''}. Ignore that older line, even where it still shows.`)].join('\n'));
       }
     }
-    session.failures = recent.filter((f) => f !== fixed);
+    // The fixed one is settled, and a command that works now is no longer a failure.
+    session.failures = recent.filter((f) => f !== fixed && f.command !== lessons.tidy(worked));
     state.save(input.session_id, session, root);
   }
 

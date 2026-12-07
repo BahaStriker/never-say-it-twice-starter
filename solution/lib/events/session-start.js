@@ -7,7 +7,8 @@ const record = require('../record');
 const state = require('../state');
 const conditions = require('../conditions');
 const { projectRoot } = require('../project');
-const { regenerate, isProjectWide } = require('../generate');
+const path = require('path');
+const { regenerate, isProjectWide, claudeMdPath } = require('../generate');
 const { importLines } = require('../imports');
 const { sessionSummary } = require('../context');
 
@@ -33,10 +34,11 @@ module.exports = function sessionStart(input) {
     regenerate(root);
     importLines(root);
     records = record.readAll(root);
-    // A new or restarted conversation has only been shown CLAUDE.md and this summary:
-    // the rules for the whole project.
+    // A new or restarted conversation has been shown CLAUDE.md and this summary: the
+    // rules for the whole project and every line that stands in CLAUDE.md itself.
     const session = state.load(input.session_id);
-    const shown = records.filter((r) => r.status === 'active' && isProjectWide(r)).map((r) => r.id);
+    const inClaudeMd = path.relative(root, claudeMdPath(root));
+    const shown = records.filter((r) => r.status === 'active' && (isProjectWide(r) || r.origin === inClaudeMd)).map((r) => r.id);
     if (shown.length || session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown, pending: [] }, root);
   }
 

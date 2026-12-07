@@ -13,7 +13,7 @@ const FILES = {
     name: 'fixture-shop',
     private: true,
     packageManager: 'pnpm@9.12.0',
-    scripts: { test: 'node scripts/only-pnpm.js && node --test test/' },
+    scripts: { test: 'node scripts/only-pnpm.js && node --test test/invoice.test.js' },
   }, null, 2) + '\n',
   'pnpm-lock.yaml': "lockfileVersion: '9.0'\n",
   // npm sets npm_config_user_agent to "npm/...", pnpm to "pnpm/...".
@@ -75,6 +75,11 @@ function makeFixture() {
   return dir;
 }
 
+// Runs git in the fixture as the fixture's own author.
+function gitIn(dir, ...args) {
+  return execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
+}
+
 function removeFixture(dir) {
   if (dir && path.basename(dir).startsWith('nsit-fixture-')) fs.rmSync(dir, { recursive: true, force: true });
 }
@@ -106,4 +111,4 @@ function findLeaks(dir, extraFiles = []) {
   return leaks;
 }
 
-module.exports = { makeFixture, removeFixture, allFiles, findLeaks, PLANTED };
+module.exports = { makeFixture, removeFixture, gitIn, allFiles, findLeaks, PLANTED };

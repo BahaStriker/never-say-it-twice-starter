@@ -63,7 +63,13 @@ function touches(rec, input, root) {
   if (input.tool_name === 'Bash') {
     if (!tools.includes('Bash')) return null;
     const command = String(toolInput.command || '');
-    if (trigger.command_regex) return test(trigger.command_regex, command) ? 'breaks' : null;
+    if (trigger.command_regex) {
+      if (!test(trigger.command_regex, command)) return null;
+      // For a prohibition or a lesson the pattern is the command not to run. For a rule
+      // about a task ("when running tests, ...") it only says when the rule comes up.
+      const aboutTask = rec.applies_to.some((s) => s.startsWith('task:'));
+      return rec.kind === 'prohibition' || rec.kind === 'lesson' || !aboutTask ? 'breaks' : 'moment';
+    }
     if (trigger.content_regex || !globs.length) return null;
     if (!CHANGES_FILES.test(command)) return null;
     if (!pathsInCommand(command, cwd, root).some((rel) => glob.matches(globs, rel))) return null;

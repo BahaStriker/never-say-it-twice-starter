@@ -182,3 +182,19 @@ test("the project's own rules files are read with the paths they are scoped to",
   assert.deepStrictEqual([rec.rule, rec.applies_to, rec.said_by], ['Always validate request bodies before using them.', ['src/api/**'], 'CLAUDE.md']);
   assert.match(fs.readFileSync(path.join(project, `.claude/memory/${rec.id}.md`), 'utf8'), /^- Said by: the project's own \.claude\/rules\/api\.md on /m);
 });
+
+test('a written instruction about how to do a task is not mistaken for a ban on doing it', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.start();
+  const tests = record.read(project, 'run-tests-npm-test');
+  assert.deepStrictEqual([tests.kind, tests.applies_to], ['decision', ['task:tests']]);
+  const bash = (command, session) => runHook('PreToolUse', recordedInput('pre-bash', { project, session, change: { tool_input: { command } } }));
+  // The session read CLAUDE.md, so the command it names simply runs.
+  const inputSession = newSession();
+  runHook('SessionStart', recordedInput('session-start', { project, session: inputSession }));
+  assert.strictEqual(bash('npm test', inputSession).stdout, '');
+  assert.strictEqual(bash('pnpm test', inputSession).stdout, '');
+  assert.strictEqual(record.read(project, 'run-tests-npm-test').broken_count, 0);
+  removeSession(inputSession);
+});

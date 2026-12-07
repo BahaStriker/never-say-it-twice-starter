@@ -28,7 +28,7 @@ function sessionSummary(records, { promoted = [], overrides = [], imported = 0 }
   // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
   // repeated. Everything the record added is, with who said it, when and why.
   const wide = active.filter((r) => isProjectWide(r) && r.said_by !== 'CLAUDE.md');
-  const scoped = active.filter((r) => !isProjectWide(r)).length;
+  const scoped = active.filter((r) => !isProjectWide(r) && r.said_by !== 'CLAUDE.md').length;
   const lines = [];
   if (wide.length) {
     lines.push(`${TAG} Project memory. These rules were agreed for this project and are in force:`);

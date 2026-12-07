@@ -137,7 +137,12 @@ test('job 3: rules for a task or a command come up with that task only', (t) => 
   const told = s.prompt('Write the migration for the new orders table.');
   assert.ok(told.context.includes('Take a database snapshot before running migrations.'));
   assert.ok(!told.context.includes('pnpm'), 'only the rule for this task');
-  assert.match(denied(s.bash('pnpm prisma migrate deploy')), /Take a database snapshot/);
+  assert.strictEqual(s.bash('pnpm prisma migrate deploy').stdout, '', 'already told with the prompt, so not stopped');
+  // A session that was not told is stopped once, before the migration runs, and not again.
+  const untold = open();
+  assert.match(denied(untold.bash('pnpm prisma migrate deploy')), /^\[nsit\] Not run yet:[\s\S]*Take a database snapshot/);
+  assert.strictEqual(untold.bash('pnpm prisma migrate deploy').stdout, '');
+  assert.strictEqual(record.read(project, 'take-database-snapshot-before-running-migrations').broken_count, 0);
 });
 
 test('job 2: a rule ends when its branch is merged, and is not enforced from that moment', (t) => {

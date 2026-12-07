@@ -12,7 +12,7 @@ const { recordedInput, runHook, newSession, sessionStateDir, removeSession } = r
 const { makeFixture, removeFixture, allFiles, findLeaks } = require('../helpers/fixture');
 const secrets = require('../helpers/fake-secrets');
 
-const NPM_ERROR = 'Exit code 1\n\n> fixture-shop@ test\n> node scripts/only-pnpm.js && node --test test/\n\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test';
+const NPM_ERROR = 'Exit code 1\n\n> fixture-shop@ test\n> node scripts/only-pnpm.js && node --test test/invoice.test.js\n\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test';
 
 function setup(t) {
   const project = makeFixture();
@@ -42,7 +42,12 @@ test('the same thing started another way is recognised; different things are not
   assert.ok(pair('npm test', 'NODE_ENV=test npm test'));
   assert.ok(pair('npx jest src', 'cd . && pnpm exec jest src'));
   assert.ok(pair('pytest -q', 'python3 -m pytest -q'));
+  assert.ok(pair('npm test 2>&1 | tail -30', 'pnpm test 2>&1 | tail -30'), 'whatever the output is piped into does not matter');
+  assert.ok(pair('npm test', 'pnpm test; echo "exit=$?"'));
+  assert.strictEqual(lessons.tidy('cd app && npm test 2>&1 | tail -30'), 'npm test');
+  assert.strictEqual(lessons.tidy('npm ci && npm test > out.log'), 'npm ci && npm test');
   assert.ok(!pair('npm test', 'npm test'), 'the same command again is not a fix');
+  assert.ok(!pair('npm test | tail', 'npm test 2>&1 | head'), 'nor is the same command piped differently');
   assert.ok(!pair('npm test', 'pnpm build'));
   assert.ok(!pair('npm test', 'ls'));
   assert.ok(!pair('ls missing-dir', 'ls'));
@@ -127,4 +132,26 @@ test('secrets in a failing command, in its output and in the environment are not
     const needle = typeof value === 'function' ? value.call(secrets) : value;
     assert.ok(!failed.stdout.includes(needle) && !fixed.stdout.includes(needle), `${name} in hook output`);
   }
+});
+
+test('job 4: a failure hidden behind a pipe is still a failure, and its fix still a lesson', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  const piped = (command, stdout) => runHook('PostToolUse', recordedInput('post-bash', { project, session: s.session,
+    change: { tool_input: { command }, tool_response: { stdout, stderr: '' } } }));
+
+  const failed = piped('npm test 2>&1 | tail -30', '> test\n> node scripts/only-pnpm.js && node --test test/invoice.test.js\n\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test');
+  assert.match(failed.context, /^\[nsit\] `npm test` failed with: ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm\. Run: pnpm test\./);
+  assert.deepStrictEqual(record.readAll(project), []);
+
+  assert.match(piped('pnpm test 2>&1 | tail -30', 'ERR_PNPM_NO_SCRIPT Missing script: test').context, /`pnpm test` failed with/, 'a second quiet failure is noted, not paired');
+  assert.deepStrictEqual(record.readAll(project), []);
+  const fixed = piped('pnpm test 2>&1 | tail -30', '# tests 1\n# pass 1\n# fail 0');
+  assert.match(fixed.context, /^\[nsit\] Lesson kept/);
+  assert.strictEqual(record.readAll(project)[0].rule, 'Use `pnpm test`, not `npm test`.');
+
+  // Output that merely mentions an error word, from a command that hides nothing, is not a failure.
+  const other = open();
+  assert.strictEqual(runHook('PostToolUse', recordedInput('post-bash', { project, session: other.session,
+    change: { tool_input: { command: 'cat notes.txt' }, tool_response: { stdout: 'Error: this is just text', stderr: '' } } })).stdout, '');
 });
