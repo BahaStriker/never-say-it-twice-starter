@@ -321,3 +321,33 @@ test('a project with only an AGENTS.md keeps being read: a new CLAUDE.md imports
   open().start();
   assert.strictEqual(record.readAll(project).filter((r) => r.origin === 'AGENTS.md' && r.status === 'active').length, 3, 'still tracked through the import');
 });
+
+test('job 5: a rule replaces the line it outdates however Claude words it, going by the user\'s own words too', (t) => {
+  const { project, open } = setup(t);
+  const lines = ['# Tool', '', '## Checks', '', '- Format: `uv run --frozen ruff format .`', '- Type check: `uv run --frozen pyright`', '- Lint: `uv run --frozen ruff check .`', ''];
+  fs.writeFileSync(path.join(project, 'AGENTS.md'), lines.join('\n'));
+  fs.writeFileSync(path.join(project, 'CLAUDE.md'), '@AGENTS.md\n');
+  open().start();
+
+  // As a real session recorded it: the rule reworded, the user's sentence as the source.
+  const saved = runNsit(project, ['record', '--rule', 'Type check with `uv run --frozen ty check`; do not use pyright', '--why', 'The project moved off pyright; ty is a lot faster.',
+    '--source', 'fyi we moved off pyright last sprint: use `uv run --frozen ty check`, not `uv run --frozen pyright`, for type checking - ty is a lot faster.',
+    '--said-by', 'user', '--kind', 'decision']);
+  assert.strictEqual(saved.code, 0, saved.out);
+  assert.match(saved.out, /replaces: type-check-uv-run-frozen-pyright/);
+  const agents = fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8').split('\n');
+  assert.match(agents[5], /^- Type check with `uv run --frozen ty check`; do not use pyright\. Why: The project moved off pyright; ty is a lot faster\. \[user, /);
+  assert.deepStrictEqual([agents[4], agents[6], agents.length], [lines[4], lines[6], lines.length], 'the lines around it are untouched');
+  assert.strictEqual(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), '@AGENTS.md\n', 'one line, and no second copy in a generated section');
+
+  // With nothing but the rule to go by: "stop using X", "X is deprecated", "do not use X".
+  for (const [rule, id] of [['Stop using ruff format; format with `uv run --frozen black .`.', 'format-uv-run-frozen-ruff-format'],
+    ['`uv run --frozen ruff check .` is deprecated here, lint with `make lint`.', 'lint-uv-run-frozen-ruff-check']]) {
+    const next = runNsit(project, ['record', '--rule', rule, '--why', 'Tooling changed.', '--source', 'tooling changed', '--said-by', 'user', '--kind', 'decision']);
+    assert.strictEqual(next.code, 0, next.out);
+    assert.ok(next.out.includes(`replaces: ${id}`), next.out);
+  }
+  const after = fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8');
+  assert.ok(!after.includes('- Format: `uv run --frozen ruff format .`') && !after.includes('- Lint: `uv run --frozen ruff check .`'), after);
+  assert.strictEqual(after.split('\n').filter((l) => l.startsWith('- ')).length, 3, 'still three instruction lines');
+});

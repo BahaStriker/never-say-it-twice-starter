@@ -17,23 +17,57 @@ function tellsToUse(text, phrase) {
   return inCode.test(text) || afterVerb.test(text);
 }
 
-// "Use X, not Y" as [X, Y], or null.
-function swapOf(rec) {
-  const swap = rec.rule.match(/\buse\s+`?([^`,]+?)`?,?\s+(?:not|instead of|rather than)\s+`?([^`.]+?)`?[.\s]*$/i);
-  return swap ? [swap[1].trim(), swap[2].trim()] : null;
+// "Use X, not Y" as [X, Y], or null. Read from the rule as it was recorded and, failing
+// that, from the words it came from: Claude may reword "use X, not Y" into "type check
+// with X; do not use Y", but the user's own sentence still says which way is out.
+const SWAPS = [
+  /\buse\s+`([^`]+)`\s*,?\s+(?:and\s+)?(?:not|instead of|rather than)\s+`([^`]+)`/i,
+  /\buse\s+`?([^`,]+?)`?,?\s+(?:not|instead of|rather than)\s+`?([^`.,;]+?)`?(?=[.,;\s]*$|,|;)/i,
+];
+function swapIn(text) {
+  for (const pattern of SWAPS) {
+    const m = String(text || '').match(pattern);
+    if (m) return [m[1].trim(), m[2].trim()];
+  }
+  return null;
+}
+const swapOf = (rec) => swapIn(rec.rule) || swapIn(rec.source);
+
+// What a rule says is no longer the way, without saying what replaces it:
+// "do not use pyright", "stop using ruff format", "`npm publish` is deprecated".
+const DROPPED = [
+  /\b(?:do not|don't|dont|never|no longer|stop)\s+(?:use|using|run|running)\s+`([^`]+)`/ig,
+  /\b(?:do not|don't|dont|never|no longer)\s+(?:use|run)\s+([a-z][\w.-]*)\b/ig,
+  /\bstop\s+(?:using|running)\s+([a-z][\w.-]*(?:\s+[a-z][\w.-]*)?)\b/ig,
+  /\bmoved? off\s+`?([a-z][\w.-]*)`?/ig,
+  /`([^`]+)`\s+(?:is|are)\s+deprecated\b/ig,
+  /\b([a-z][\w.-]*)\s+is\s+deprecated\b/ig,
+];
+function droppedBy(rec) {
+  const found = [];
+  for (const text of [rec.rule, rec.source]) {
+    for (const pattern of DROPPED) for (const m of String(text || '').matchAll(pattern)) found.push(m[1].trim());
+  }
+  return [...new Set(found)].filter((phrase) => phrase.length >= 3);
 }
 
 // The active rules that a new rule makes outdated.
 function outdatedBy(rec, all) {
   const others = all.filter((r) => r.id !== rec.id && r.status === 'active');
   const swap = swapOf(rec);
-  if (swap) return others.filter((r) => tellsToUse(r.rule, swap[1]) && !names(r.rule, swap[0]));
+  const found = new Set();
+  if (swap) for (const r of others) if (tellsToUse(r.rule, swap[1]) && !names(r.rule, swap[0])) found.add(r);
+  // Only lines that stand in the project's own files: those are the ones that would
+  // otherwise go on telling Claude to do what the new rule says not to.
+  for (const phrase of droppedBy(rec)) {
+    for (const r of others) if (r.origin && tellsToUse(r.rule, phrase) && !(swap && names(r.rule, swap[0]))) found.add(r);
+  }
   // A lesson from a failed command, however it is worded: its source is the command that
   // failed, so a line that still tells the reader to run exactly that is outdated.
   if (rec.kind === 'lesson' && rec.said_by === 'observed-failure' && /^[\w./-]+( [\w.:\/=-]+){1,4}$/.test(rec.source)) {
-    return others.filter((r) => r.kind !== 'lesson' && tellsToUse(r.rule, rec.source) && !names(rec.rule, r.rule));
+    for (const r of others) if (r.kind !== 'lesson' && tellsToUse(r.rule, rec.source) && !names(rec.rule, r.rule)) found.add(r);
   }
-  return [];
+  return others.filter((r) => found.has(r));
 }
 
 // The line with the outdated way replaced by the new one: "`npm test`" becomes "`pnpm test`".
