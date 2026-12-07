@@ -56,11 +56,18 @@ function importLines(root) {
       const commands = commandsIn(quote);
       // Only a line the record can do something with is taken in: one that names code that
       // can move, a command that can be checked, or a scope. General advice stays where it is.
-      const checkable = paths.length || commands.length || guess.trigger.path_glob || guess.trigger.command_regex;
+      const explicit = pathsIn(quote, root, { bare: false });
+      const checkable = paths.length || commands.length || explicit.length || (guess.trigger.command_regex && !guess.applies_to.some((a) => a.startsWith('task:')));
       if (!checkable || taken >= MOST_LINES) continue;
       taken++;
       dates = dates || lineDates(root, file);
-      const named = pathsIn(quote, root).map((p) => p.replace(/\/\*\*$/, '')).filter((p) => isTracked(root, p));
+      const firstLine = line.split('\n')[0];
+      // Only paths the line writes out; a word that happens to be a folder name is not one.
+      const named = pathsIn(quote, root, { bare: false }).map((p) => p.replace(/\/\*\*$/, '')).filter((p) => isTracked(root, p));
+      // A line in a file that is always loaded applies to the whole project, unless it
+      // plainly puts a path off limits.
+      const banned = guess.kind === 'prohibition' && guess.trigger.path_glob;
+      const aboutTask = guess.applies_to.some((a) => a.startsWith('task:'));
       const rec = record.write(root, {
         ...record.blank(),
         id: record.makeId(quote, all.map((r) => r.id)),
@@ -69,14 +76,14 @@ function importLines(root) {
         kind: guess.kind,
         status: 'active',
         said_by: 'CLAUDE.md',
-        date: dates.get(line) || today(),
+        date: dates.get(firstLine) || today(),
         source: quote,
         origin: file,
         origin_line: originLine,
-        // A rules file with paths: applies to those paths. Otherwise to what the line itself
-        // names: a folder, a task, or the whole project.
-        applies_to: paths.length ? paths : guess.applies_to,
-        trigger: guess.trigger,
+        applies_to: paths.length ? paths : banned ? guess.applies_to : ['all'],
+        // A pattern that only stands for a task ("tests") is dropped with the task scope:
+        // kept on a rule for the whole project it would read as "never run a test".
+        trigger: banned || (guess.trigger.command_regex && !aboutTask) ? guess.trigger : {},
         ends_when: guess.ends_when.filter((p) => !p.startsWith('prose:')),
         depends_on: [...named, ...commands],
       });

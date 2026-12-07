@@ -7,8 +7,7 @@ const record = require('../record');
 const state = require('../state');
 const conditions = require('../conditions');
 const { projectRoot } = require('../project');
-const path = require('path');
-const { regenerate, isProjectWide, claudeMdPath } = require('../generate');
+const { regenerate, isProjectWide, launchFiles } = require('../generate');
 const { importLines } = require('../imports');
 const { sessionSummary } = require('../context');
 
@@ -37,11 +36,12 @@ module.exports = function sessionStart(input) {
     // A stale line that still stands in a file Claude has just read is pointed out every time.
     const standing = records.filter((r) => r.status === 'stale' && r.origin && !changed.some((c) => c.id === r.id) && !/ moved to /.test(r.ended_reason));
     overrides = [...changed, ...standing].map(conditions.overrideLine);
-    // A new or restarted conversation has been shown CLAUDE.md and this summary: the
-    // rules for the whole project and every line that stands in CLAUDE.md itself.
+    // A new or restarted conversation has been shown this summary and the files Claude
+    // Code loads at launch: the rules for the whole project, and every line that stands
+    // in CLAUDE.md or in a file it imports.
     const session = state.load(input.session_id);
-    const inClaudeMd = path.relative(root, claudeMdPath(root));
-    const shown = records.filter((r) => r.status === 'active' && (isProjectWide(r) || r.origin === inClaudeMd)).map((r) => r.id);
+    const atLaunch = launchFiles(root);
+    const shown = records.filter((r) => r.status === 'active' && (isProjectWide(r) || atLaunch.includes(r.origin))).map((r) => r.id);
     if (shown.length || session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown, pending: [] }, root);
   }
 

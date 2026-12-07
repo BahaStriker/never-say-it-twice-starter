@@ -13,7 +13,7 @@ const { safeWrite } = require('./safe-write');
 const { scrubberFor } = require('./scrub');
 const supersede = require('./supersede');
 
-const { START, END, claudeMdPath, ownFiles, ownItems, bulletOf } = require('./own-files');
+const { START, END, claudeMdPath, agentsMdOnly, launchFiles, ownFiles, ownItems, findItem, bulletOf } = require('./own-files');
 
 const NOTE = '<!-- Written from .claude/memory/ by never-say-it-twice. Change a rule with the `nsit` command, not by hand. -->';
 
@@ -68,17 +68,19 @@ function syncOwnLines(root) {
     const lines = before.split('\n');
     // In the order the lines stand in the file, so the first outdated line is the one a
     // newer rule takes the place of.
-    const inFile = records.filter((r) => r.origin === file && lines.includes(r.origin_line))
-      .sort((a, b) => lines.indexOf(a.origin_line) - lines.indexOf(b.origin_line));
+    const inFile = records.filter((r) => r.origin === file && findItem(lines, r.origin_line) !== -1)
+      .sort((a, b) => findItem(lines, a.origin_line) - findItem(lines, b.origin_line));
+    // Puts new text (or nothing) where an item stands, however many lines it has.
+    const put = (at, block, text) => lines.splice(at, block.split('\n').length, ...(text === null ? [] : text.split('\n')));
     for (const rec of inFile) {
-      const at = lines.indexOf(rec.origin_line);
+      const at = findItem(lines, rec.origin_line);
       if (at === -1) continue;
       if (rec.status === 'active') {
         // A rule that was reworded with the recorder: its line follows.
         if (rec.rule !== rec.source || rec.said_by !== 'CLAUDE.md') {
           const wanted = bulletOf(rec.origin_line) + clean(record.oneLine(rec)).replace(/^- /, '');
           if (wanted !== rec.origin_line) {
-            lines[at] = wanted;
+            put(at, rec.origin_line, wanted);
             Object.assign(rec, record.write(root, { ...rec, origin_line: wanted }));
           }
         }
@@ -103,18 +105,18 @@ function syncOwnLines(root) {
       } else if (moved && rec.origin_line.includes(moved[1]) && fs.existsSync(path.join(root, moved[2]))) {
         replacement = rec.origin_line.split(moved[1]).join(moved[2]);
       }
-      if (replacement === null) lines.splice(at, 1); else lines[at] = replacement;
+      if (replacement !== rec.origin_line) put(at, rec.origin_line, replacement);
     }
     // The same instruction twice under one heading: keep the first. (Under two different
     // headings it may be there on purpose.)
-    const repeated = new Set(ownItems(lines.join('\n')).items.map((item) => item.line));
-    let seen = new Set();
-    for (let i = 0; i < lines.length; i++) {
-      if (/^#{1,6}\s/.test(lines[i])) { seen = new Set(); continue; }
-      if (!repeated.has(lines[i])) continue;
-      const key = lines[i].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-      if (seen.has(key)) lines.splice(i--, 1); else seen.add(key);
+    const heading = (at) => { for (let i = at; i >= 0; i--) if (/^#{1,6}\s/.test(lines[i])) return i; return -1; };
+    const seen = new Set();
+    const doubles = [];
+    for (const item of ownItems(lines.join('\n')).items) {
+      const key = `${heading(item.at)}\n${item.text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
+      if (seen.has(key)) doubles.push(item); else seen.add(key);
     }
+    for (const item of doubles.reverse()) lines.splice(item.at, item.count);
 
     const after = lines.join('\n');
     if (after !== before) {
@@ -136,7 +138,10 @@ function regenerate(root) {
   // CLAUDE.md
   const mdFile = claudeMdPath(root);
   const before = readOr(mdFile, '');
-  const after = withSection(before, active.filter(isProjectWide).map(line));
+  let after = withSection(before, active.filter(isProjectWide).map(line));
+  // Creating a CLAUDE.md next to an AGENTS.md would make Claude Code stop reading the
+  // AGENTS.md, unless the new file imports it.
+  if (!before && after && agentsMdOnly(root)) after = `@AGENTS.md\n\n${after}`;
   if (after !== before) {
     safeWrite(mdFile, after, root, { keepExistingLines: true });
     if (!changed.includes(path.relative(root, mdFile))) changed.push(path.relative(root, mdFile));
@@ -172,4 +177,4 @@ function regenerate(root) {
   return changed;
 }
 
-module.exports = { START, END, claudeMdPath, regenerate, syncOwnLines, withSection, isProjectWide, isPathScoped, globsOf };
+module.exports = { START, END, claudeMdPath, launchFiles, regenerate, syncOwnLines, withSection, isProjectWide, isPathScoped, globsOf };

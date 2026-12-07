@@ -98,6 +98,26 @@ test('the guess from one sentence: scope, end, why and kind', (t) => {
   assert.deepStrictEqual(prose.ends_when, ['prose:the client signs off']);
 });
 
+test('a word that is also a folder name only scopes a rule where the sentence treats it as a place', (t) => {
+  const dir = makeFixture();
+  t.after(() => removeFixture(dir));
+  const scope = (sentence) => detect.guessFields(sentence, dir).applies_to;
+  for (const place of ["Don't touch billing until Friday.", 'Stay out of billing.', 'Leave the billing code alone.',
+    'Hands off billing for now.', 'billing is off limits this sprint.', 'Never skip the billing tests.']) {
+    assert.deepStrictEqual(scope(place), ['src/billing/**'], place);
+  }
+  for (const word of ['Customer billing: always round half up.', 'We discussed billing with finance and agreed to keep invoices immutable.',
+    'Prefer the api over scraping.']) {
+    assert.deepStrictEqual(scope(word).filter((s) => s.startsWith('src/')), [], word);
+  }
+  // Code in backticks is not a command; a real command is.
+  assert.deepStrictEqual(detect.commandsIn('Wrap it in `except (OSError, PermissionError):` and run `uv run --frozen pytest` or `./scripts/test fast`.'),
+    ['uv run --frozen pytest', './scripts/test fast']);
+  const banned = detect.guessFields('FORBIDDEN: `uv pip install`, `@latest` syntax', dir);
+  assert.strictEqual(banned.kind, 'prohibition');
+  assert.ok(new RegExp(banned.trigger.command_regex).test('uv pip install requests') && !new RegExp(banned.trigger.command_regex).test('uv add requests'));
+});
+
 test('the managed section is added, replaced and removed without touching other lines', () => {
   const own = '# Shop\n\n- Run tests with `npm test`.\n';
   const added = withSection(own, ['- Rule one.']);

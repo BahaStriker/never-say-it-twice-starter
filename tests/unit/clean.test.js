@@ -230,7 +230,9 @@ test('a written instruction about how to do a task is not mistaken for a ban on 
   const s = open();
   s.start();
   const tests = record.read(project, 'run-tests-npm-test');
-  assert.deepStrictEqual([tests.kind, tests.applies_to], ['decision', ['task:tests']]);
+  // A line in CLAUDE.md applies to the whole project, and is recognised by nothing: it is
+  // there to be replaced or flagged, not to be enforced.
+  assert.deepStrictEqual([tests.kind, tests.applies_to, tests.trigger], ['decision', ['all'], {}]);
   const bash = (command, session) => runHook('PreToolUse', recordedInput('pre-bash', { project, session, change: { tool_input: { command } } }));
   // The session read CLAUDE.md, so the command it names simply runs.
   const inputSession = newSession();
@@ -239,4 +241,83 @@ test('a written instruction about how to do a task is not mistaken for a ban on 
   assert.strictEqual(bash('pnpm test', inputSession).stdout, '');
   assert.strictEqual(record.read(project, 'run-tests-npm-test').broken_count, 0);
   removeSession(inputSession);
+});
+
+// What a real public project showed: instructions kept in an AGENTS.md that CLAUDE.md
+// imports, bullets wrapped over several lines, and words that are also folder names.
+const AGENTS = [
+  '# Development guidelines',
+  '',
+  '## Packages',
+  '',
+  '- ONLY use pnpm, NEVER npm',
+  '- Run the unit tests with `npm test` before every push; the suite takes',
+  '  about ten seconds and needs no network.',
+  '- FORBIDDEN: `npm publish` from a laptop',
+  '',
+  '## Code',
+  '',
+  '- Billing code follows the rules in `src/billing/invoice.js`: totals are',
+  '  integers, in cents.',
+  '- Async testing: prefer fake timers. Keep api handlers small.',
+  '- Wrap risky calls in `try { ... } catch (e) { ... }` blocks.',
+  '',
+].join('\n');
+
+test('instructions in an AGENTS.md that CLAUDE.md imports are read, wrapped bullets whole', (t) => {
+  const { project, open, git, md } = setup(t);
+  fs.writeFileSync(path.join(project, 'AGENTS.md'), AGENTS);
+  fs.writeFileSync(path.join(project, 'CLAUDE.md'), '@AGENTS.md\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Move the instructions to AGENTS.md');
+  const s = open();
+  s.start();
+
+  const records = record.readAll(project);
+  assert.deepStrictEqual(records.map((r) => [r.origin, r.rule]).sort(), [
+    ['AGENTS.md', 'Billing code follows the rules in `src/billing/invoice.js`: totals are integers, in cents.'],
+    ['AGENTS.md', 'FORBIDDEN: `npm publish` from a laptop'],
+    ['AGENTS.md', 'Run the unit tests with `npm test` before every push; the suite takes about ten seconds and needs no network.'],
+  ], 'only lines that name a path or a command; code in backticks is not a command');
+  for (const rec of records) {
+    // Words that are also folder names ("billing", "api", "testing") do not scope a line.
+    if (rec.kind !== 'prohibition') assert.deepStrictEqual([rec.applies_to, rec.trigger], [['all'], {}], rec.rule);
+  }
+  assert.strictEqual(md(), '@AGENTS.md\n');
+  assert.strictEqual(fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8'), AGENTS, 'nothing is rewritten on import');
+
+  // The one plain ban is enforced; everything else is left alone.
+  const bash = (command) => runHook('PreToolUse', recordedInput('pre-bash', { project, session: newSession(), change: { tool_input: { command } } }));
+  assert.ok(denied(bash('npm publish --access public')));
+  for (const fine of ['npm test', 'pnpm test', 'git push']) assert.strictEqual(bash(fine).stdout, '', fine);
+  assert.strictEqual(s.edit('src/billing/invoice.js').stdout, '');
+
+  // A lesson replaces the wrapped bullet as a whole, in the file it stands in.
+  s.fails('npm test', 'Exit code 1\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test');
+  s.works('pnpm test');
+  const agents = fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8').split('\n');
+  assert.match(agents[5], /^- Use `pnpm test`, not `npm test`\. Why: The project uses pnpm\./);
+  assert.strictEqual(agents[6], '- FORBIDDEN: `npm publish` from a laptop', 'no half of the old bullet is left behind');
+  assert.strictEqual(agents.length, AGENTS.split('\n').length - 1);
+  assert.strictEqual(md(), '@AGENTS.md\n', 'and CLAUDE.md gets no second copy');
+});
+
+test('a project with only an AGENTS.md keeps being read: a new CLAUDE.md imports it', (t) => {
+  const { project, open, git } = setup(t);
+  fs.writeFileSync(path.join(project, 'AGENTS.md'), AGENTS);
+  git('rm', '-q', 'CLAUDE.md');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Only an AGENTS.md');
+  const s = open();
+  s.start();
+  assert.ok(!fs.existsSync(path.join(project, 'CLAUDE.md')), 'nothing to write yet, so no CLAUDE.md is created');
+  assert.strictEqual(record.readAll(project).length, 3, 'the AGENTS.md is read as the instruction file');
+
+  const saved = runNsit(project, ['record', '--rule', 'Write commit messages in the imperative.', '--why', 'The changelog is built from them.',
+    '--source', 'commit messages in the imperative please', '--said-by', 'user', '--kind', 'decision']);
+  assert.strictEqual(saved.code, 0, saved.out);
+  const created = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
+  assert.ok(created.startsWith('@AGENTS.md\n\n<!-- never-say-it-twice:start -->'), created);
+  open().start();
+  assert.strictEqual(record.readAll(project).filter((r) => r.origin === 'AGENTS.md' && r.status === 'active').length, 3, 'still tracked through the import');
 });

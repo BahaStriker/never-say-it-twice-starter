@@ -88,7 +88,7 @@ const CONVENTION = /\b(always|from now on|going forward|use\b.*\b(?:not|instead 
 //   - a ban on running something: "never run `git push --force`"
 const NOT = "(?:never|do not|don't|dont|must not|should not|shouldn't|stop)";
 const BAN_ON_CHANGING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:hand-)?(?:edit|touch|modify|change|alter|update|delete|remove|rename|move|rewrite|refactor|write to|editing|touching|modifying|changing)\\b|\\bleave\\b.*\\balone\\b|\\b(?:is|are|stays?) off[- ]limits\\b|^hands off\\b|^stay out of\\b`, 'i');
-const BAN_ON_RUNNING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:run|use|execute|call|running|using)\\b`, 'i');
+const BAN_ON_RUNNING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:run|use|execute|call|running|using)\\b|^\\W*(?:forbidden|banned|not allowed)\\b`, 'i');
 
 // A task named in words, and the commands that belong to it.
 const TASKS = {
@@ -148,23 +148,37 @@ function folderIndex(root) {
   return index;
 }
 
+// Words that say the next word is a place: "don't touch billing", "in billing", "out of billing".
+const BEFORE_A_PLACE = new Set(['touch', 'touching', 'edit', 'editing', 'modify', 'modifying', 'change', 'changing', 'refactor',
+  'refactoring', 'in', 'inside', 'under', 'within', 'of', 'off', 'from', 'into']);
+// ..."the billing folder", "the billing code", "the billing tests".
+const AFTER_A_PLACE = new Set(['folder', 'directory', 'dir', 'module', 'package', 'code', 'files', 'tests']);
+
 // Files and folders of the project that the text names. Folders come back as "<dir>/**".
-function pathsIn(text, root) {
+// A path written out (src/billing, docs/api.md) always counts. A bare word that is also a
+// folder name only counts where the sentence treats it as a place, unless bare is false.
+function pathsIn(text, root, { bare = true } = {}) {
   const found = [];
   const add = (glob) => { if (!found.includes(glob)) found.push(glob); };
-  const index = folderIndex(root);
-  for (const raw of String(text).split(/\s+/)) {
-    const token = raw.replace(/^[`'"(\[]+|[`'")\].,;:!?]+$/g, '').replace(/\/\*\*$/, '').replace(/\/+$/, '');
-    if (!token || token.includes('..') || path.isAbsolute(token)) continue;
+  const index = bare ? folderIndex(root) : null;
+  const strip = (raw) => raw.replace(/^[`'"(\[*_]+|[`'")\]*_.,;:!?]+$/g, '');
+  const tokens = String(text).split(/\s+/);
+  tokens.forEach((raw, i) => {
+    const token = strip(raw).replace(/\/\*\*$/, '').replace(/\/+$/, '');
+    if (!token || token.includes('..') || path.isAbsolute(token)) return;
     if (token.includes('/') || /\.[a-z0-9]{1,5}$/i.test(token)) {
       let stat;
-      try { stat = fs.statSync(path.join(root, token)); } catch { continue; }
+      try { stat = fs.statSync(path.join(root, token)); } catch { return; }
       add(stat.isDirectory() ? `${token}/**` : token);
-    } else if (token.length >= 3 && !TOO_COMMON.has(token.toLowerCase())) {
+    } else if (bare && token.length >= 3 && !TOO_COMMON.has(token.toLowerCase())) {
       const hits = index.get(token.toLowerCase());
-      if (hits && hits.length === 1) add(`${hits[0]}/**`);
+      if (!hits || hits.length !== 1) return;
+      const before = strip(tokens[i - 1] || '').toLowerCase();
+      const after = strip(tokens[i + 1] || '').toLowerCase();
+      const offLimits = after === 'is' && /^off/i.test(strip(tokens[i + 2] || ''));
+      if (BEFORE_A_PLACE.has(before) || AFTER_A_PLACE.has(after) || offLimits) add(`${hits[0]}/**`);
     }
-  }
+  });
   return found;
 }
 
@@ -206,10 +220,18 @@ function guessWhy(text) {
   return /^(because|since|due to)$/i.test(m[1]) ? m[2].trim() : `${m[1]} ${m[2]}`.trim();
 }
 
-// The commands a line names in backticks, such as `npm test`.
+// The commands a line names in backticks, such as `npm test`. A snippet of code in
+// backticks (`except Exception:`) is not a command: the first word has to be a program.
+const PROGRAMS = new Set(['npm', 'pnpm', 'yarn', 'npx', 'bun', 'bunx', 'node', 'deno', 'python', 'python3', 'pip', 'pip3', 'uv', 'uvx',
+  'poetry', 'pipenv', 'pytest', 'ruff', 'mypy', 'pyright', 'tox', 'nox', 'make', 'just', 'task', 'git', 'gh', 'docker', 'docker-compose',
+  'kubectl', 'helm', 'terraform', 'cargo', 'rustc', 'go', 'composer', 'php', 'artisan', 'bundle', 'rake', 'rails', 'ruby', 'mvn',
+  'gradle', 'dotnet', 'swift', 'xcodebuild', 'jest', 'vitest', 'mocha', 'eslint', 'prettier', 'tsc', 'vite', 'webpack', 'turbo', 'nx',
+  'sh', 'bash', 'zsh', 'curl', 'psql', 'mysql', 'sqlite3', 'redis-cli', 'rm', 'mv', 'cp', 'sed', 'chmod']);
 function commandsIn(text) {
-  return [...String(text).matchAll(/`([^`]+)`/g)].map((m) => m[1].trim())
-    .filter((c) => /^[a-z][\w.-]*(\s+\S+)+$/.test(c) && !c.includes('/'));
+  return [...String(text).matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter((c) => {
+    const words = c.split(/\s+/);
+    return words.length >= 2 && (PROGRAMS.has(words[0]) || /^\.\.?\/[\w./-]+$/.test(words[0]));
+  });
 }
 
 const exactCommandRegex = (command) => `(^|[;&|]\\s*)${command.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(\\s|$)`;
