@@ -250,3 +250,32 @@ test('job 2: a deleted file makes the rule stale right after the command that re
   const after = open().after('rm src/api/users.js');
   assert.ok(after.context.includes('is STALE: `src/api/users.js` no longer exists'), after.context);
 });
+
+test('a project-wide convention is not re-announced to a session that was already told', (t) => {
+  const { project, open } = setup(t);
+  const saved = runNsit(project, ['record', '--rule', 'Start every new source file with the SPDX comment.', '--why', 'Legal asked for it.',
+    '--source', 'every new file gets the SPDX header', '--said-by', 'user', '--kind', 'convention', '--path-glob', '**/*.js']);
+  assert.strictEqual(saved.code, 0, saved.out);
+
+  // Told at session start: the first write goes straight through.
+  const told = open();
+  assert.ok(told.start().context.includes('Start every new source file with the SPDX comment.'));
+  assert.strictEqual(told.write('src/api/health.js').stdout, '');
+
+  // A session that somehow missed the summary is stopped once, so it reads the rule first.
+  const untold = open();
+  assert.match(denied(untold.write('src/api/health.js')), /^\[nsit\] Not run yet:/);
+  assert.strictEqual(untold.write('src/api/health.js').stdout, '');
+  assert.strictEqual(untold.write('README.md').stdout, '', 'and only for the files it is about');
+});
+
+test('a rule Claude records itself is not shown back to it as a reminder', (t) => {
+  const { project, open, session } = setup(t);
+  const s = open();
+  const command = 'nsit record --rule "Validate handler input with zod." --why "Two incidents." --source "validate input in src/api" --kind convention --applies-to "src/api/**"';
+  const out = runNsit(project, ['record', '--rule', 'Validate handler input with zod.', '--why', 'Two incidents.', '--source', 'validate input in src/api',
+    '--kind', 'convention', '--applies-to', 'src/api/**']).out;
+  runHook('PostToolUse', recordedInput('post-bash', { project, session: s.session, change: { tool_input: { command }, tool_response: { stdout: out.trim() } } }));
+  assert.strictEqual(s.write('src/api/health.js').stdout, '');
+  assert.match(denied(open().write('src/api/health.js')), /^\[nsit\] Not run yet:/, 'a later session is reminded once');
+});

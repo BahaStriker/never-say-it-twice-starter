@@ -7,7 +7,7 @@ const record = require('../record');
 const state = require('../state');
 const conditions = require('../conditions');
 const { projectRoot } = require('../project');
-const { regenerate } = require('../generate');
+const { regenerate, isProjectWide } = require('../generate');
 const { sessionSummary } = require('../context');
 
 module.exports = function sessionStart(input) {
@@ -28,9 +28,11 @@ module.exports = function sessionStart(input) {
     overrides = conditions.review(root).map(conditions.overrideLine);
     regenerate(root);
     records = record.readAll(root);
-    // A new or restarted conversation has not been shown anything yet.
+    // A new or restarted conversation has only been shown what this summary holds:
+    // the rules for the whole project.
     const session = state.load(input.session_id);
-    if (session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown: [], pending: [] }, root);
+    const shown = records.filter((r) => r.status === 'active' && isProjectWide(r)).map((r) => r.id);
+    if (shown.length || session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown, pending: [] }, root);
   }
 
   return {

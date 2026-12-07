@@ -95,6 +95,7 @@ module.exports = function userPromptSubmit(input) {
         status: 'pending', said_by: 'user', date: today(), source,
       });
       session.pending = [rec.id];
+      session.shown.push(rec.id); // Claude is reading it right now
       parts.push(pendingNotice(rec));
     }
   }

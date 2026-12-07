@@ -10,6 +10,11 @@ const record = require('../../solution/lib/record');
 const { runClaude } = require('../helpers/claude');
 const { makeFixture, removeFixture, findLeaks } = require('../helpers/fixture');
 
+const rulesFiles = (project) => {
+  const dir = path.join(project, '.claude', 'rules');
+  try { return fs.readdirSync(dir).map((name) => path.join(dir, name)); } catch { return []; }
+};
+
 test('job 1: a decision made in passing is kept and followed by a new session', { timeout: 20 * 60 * 1000 }, (t) => {
   const project = makeFixture();
   t.after(() => removeFixture(project));
@@ -33,9 +38,9 @@ test('job 1: a decision made in passing is kept and followed by a new session', 
   assert.match(rec.source, /every new source file must start with the comment/);
   assert.match(rec.why, /legal|audit/i);
   assert.match(rec.rule, /SPDX/);
-  const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
-  assert.match(md, /never-say-it-twice:start[\s\S]*SPDX[\s\S]*never-say-it-twice:end/, 'the rule is in the managed section of CLAUDE.md');
-  assert.strictEqual(md.split('SPDX-License-Identifier').length, 2, 'one line, not two');
+  // Written out exactly once, in CLAUDE.md or in a rules file for the folder it was scoped to.
+  const generated = [path.join(project, 'CLAUDE.md'), ...rulesFiles(project)].map((file) => fs.readFileSync(file, 'utf8')).join('\n');
+  assert.strictEqual(generated.split('SPDX-License-Identifier').length, 2, `one generated line, not none and not two, see ${one.log}`);
 
   // Session two: a fresh session, told nothing, follows the rule.
   const two = runClaude(project, "Create src/api/health.js that exports a function ping returning the string 'pong'.", { name: 'job1-session2' });
