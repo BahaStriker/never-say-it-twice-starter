@@ -321,3 +321,20 @@ test('a prohibition about something that lives in a folder does not freeze the f
     '--source', 'hands off billing', '--said-by', 'user', '--kind', 'prohibition', '--applies-to', 'src/billing/**']);
   assert.match(frozen.out, /\(every change there is stopped\)/);
 });
+
+// --- Found on a public repo -------------------------------------------------------------
+
+test('looking into a protected folder is not changing it: `ls dir 2>&1 | head` is left alone', (t) => {
+  const { project, open } = setup(t);
+  billingRule(project);
+  const s = open();
+  for (const reading of ['ls src/billing/ 2>&1 | head', 'cat src/billing/invoice.js 2>/dev/null', 'wc -l src/billing/*.js > /tmp/count.txt',
+    'grep -rn total src/billing 2>&1 | tail -5', 'ls src/billing >/dev/null 2>&1; echo done']) {
+    assert.strictEqual(s.bash(reading).stdout, '', reading);
+  }
+  for (const writing of ['echo x > src/billing/new.js', 'echo x >> src/billing/invoice.js', 'cat a.js >src/billing/copy.js',
+    'ls 2>&1 | tee src/billing/listing.txt']) {
+    assert.ok(denied(s.bash(writing)), writing);
+  }
+  assert.strictEqual(record.readAll(project)[0].broken_count, 4, 'only the four writes count as breaks');
+});

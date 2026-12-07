@@ -63,6 +63,12 @@ const POLICY = /^(never|always|don't|do not|dont|avoid|prefer|stick (to|with)|ke
 const NEEDS_EVERY = /^(make sure|ensure)\b/i; // "make sure the test passes" is about today
 const EVERY = /\b(all|every|each|any|always|never|whenever)\b/i;
 
+// A bare "don't ..." or "stop ...ing" is often said to steer one request ("don't run the
+// tests", "don't end the rule"). The hook writes it down only when something anchors it: a
+// place, an end ("until"), or a reason. Otherwise Claude is shown it and decides.
+const BARE_DONT = /^(don't|do not|dont|stop \w+ing)\b/i;
+const ANCHORED = /\b(until|folder|directory|dir|module|package|files?|branch|repo|main|master|prod|production|staging)\b|[\w-]+\/[\w./-]*|\w\.\w{1,4}\b/i;
+
 // 6. It speaks about all of something, says where things belong, or holds until something.
 const ABOUT_ALL = /\b(all|every|each|any)\b.*\b(must|should|needs?|has to|have to|requires?|gets?)\b|\b(must|should) (always|never)\b/i;
 const WHERE_THINGS_GO = /\b\w+s\s+(go|live|belong)\s+(in|into|under|next to|inside|at|with)\b/i;
@@ -97,6 +103,7 @@ function isLasting(sentence) {
   if (REMINDER.test(s)) return SAYS_WHEN.test(s);
   if (ASKS_FOR_WORK.test(s)) return false;
   if (NEEDS_EVERY.test(s)) return EVERY.test(s);
+  if (BARE_DONT.test(s) && !ANCHORED.test(s) && !guessWhy(s)) return false;
   if (POLICY.test(s)) return true;
   if (ABOUT_ALL.test(s) || WHERE_THINGS_GO.test(s) || HOW_THINGS_ARE.test(s) || HOLDS_UNTIL.test(s)) return true;
   return ALWAYS_NEVER.test(s) && !DESCRIBES_SOMETHING.test(s);

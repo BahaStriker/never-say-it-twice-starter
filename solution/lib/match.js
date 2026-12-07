@@ -11,7 +11,14 @@ const { relative } = require('./project');
 const { bansChanging } = require('./detect');
 
 // A shell command that changes files, as far as its words show.
-const CHANGES_FILES = /(^|[;&|]\s*|\bxargs\s+|\bsudo\s+)(rm|mv|cp|touch|mkdir|rmdir|chmod|chown|truncate|tee|dd|ln|patch|install)\b|\bsed\s+(-[a-zA-Z]*i|--in-place)|\bperl\s+-[a-zA-Z]*i|\bgit\s+(mv|rm|checkout|restore|apply|stash|clean|reset)\b|>/;
+const CHANGES_FILES = /(^|[;&|]\s*|\bxargs\s+|\bsudo\s+)(rm|mv|cp|touch|mkdir|rmdir|chmod|chown|truncate|tee|dd|ln|patch|install)\b|\|\s*tee\b|\bsed\s+(-[a-zA-Z]*i|--in-place)|\bperl\s+-[a-zA-Z]*i|\bgit\s+(mv|rm|checkout|restore|apply|stash|clean|reset)\b/;
+
+// The files a command redirects its output into: `> file`, `>> file`. Not `2>&1` and not
+// `/dev/null`: `ls dir 2>&1 | head` writes nothing.
+function redirectTargets(command) {
+  return [...String(command).matchAll(/(?:^|[^&>])>>?\s*(?!&)([^\s;&|<>]+)/g)].map((m) => m[1].replace(/^['"]|['"]$/g, ''))
+    .filter((target) => target !== '/dev/null');
+}
 
 const FILE_TOOLS = { Edit: 'Edit', MultiEdit: 'Edit', NotebookEdit: 'Edit', Write: 'Write' };
 
@@ -78,8 +85,11 @@ function touches(rec, input, root) {
       return rec.applies_to.some((s) => s.startsWith('task:')) ? 'moment' : 'breaks';
     }
     if (trigger.content_regex || !globs.length) return null;
-    if (!CHANGES_FILES.test(command)) return null;
-    if (!pathsInCommand(command, cwd, root).some((rel) => glob.matches(globs, rel))) return null;
+    // Either a command that changes files and names a path of the rule, or output sent
+    // into a file of the rule. Reading there is not touching it.
+    const written = redirectTargets(command).map((target) => relative(root, path.resolve(cwd, target))).filter(Boolean);
+    const changes = CHANGES_FILES.test(command) && pathsInCommand(command, cwd, root).some((rel) => glob.matches(globs, rel));
+    if (!changes && !written.some((rel) => glob.matches(globs, rel))) return null;
     return breaksByBeingThere(rec) ? 'breaks' : 'moment';
   }
   return null;

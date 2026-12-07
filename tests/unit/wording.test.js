@@ -215,3 +215,15 @@ test('what Claude is told about a possible rule asks for no comment when nothing
   const said = s.prompt('Add a health endpoint. Money is stored as integer cents, floats caused rounding bugs last year.').context;
   assert.ok(said.includes('needs no mention in the reply'), said);
 });
+
+test('a bare "don\'t ..." with nothing that says it lasts is put to Claude, not written down by the hook', () => {
+  // Said to steer one request. The hook cannot tell, so it does not write a record for these.
+  for (const text of ["Don't end or change the rule.", "Don't run the tests.", 'Do not commit.', "Don't ask me again.", 'Stop adding comments.']) {
+    assert.ok(!written(text), text);
+  }
+  // A place, a reason, an end, or a word like "never" makes it one the hook writes down.
+  for (const text of ["Don't touch the vendor folder.", "Don't edit src/billing/invoice.js.", "Don't use default exports, the bundler tree-shakes named ones better.",
+    "Don't deploy until the client signs off.", 'Never commit directly to main.', "Don't push to main."]) {
+    assert.ok(written(text), text);
+  }
+});
