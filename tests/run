@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# tests/run: the fast tests. No model calls; they pipe recorded hook inputs into the
+# plugin's scripts and look at what comes out and what gets written.
+#   tests/run            all fast tests
+#   tests/run scrub      only files whose name contains "scrub"
+set -euo pipefail
+cd "$(dirname "$0")/.."
+exec node --test "tests/unit/*${1:-}*.test.js"

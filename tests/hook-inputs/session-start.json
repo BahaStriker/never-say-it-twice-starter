@@ -1,0 +1,7 @@
+{
+  "session_id": "{{SESSION}}",
+  "transcript_path": "{{TMP}}/transcript.jsonl",
+  "cwd": "{{PROJECT}}",
+  "hook_event_name": "SessionStart",
+  "source": "startup"
+}
