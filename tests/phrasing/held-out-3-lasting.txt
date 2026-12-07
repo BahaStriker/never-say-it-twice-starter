@@ -1,0 +1,12 @@
+btw the designers asked us to keep animations under 200ms.
+Money is stored as integer cents, floats caused rounding bugs last year.
+Let's not use moment, it bloats the bundle.
+One thing: the admin panel only supports Chrome.
+Controllers shouldn't talk to the database directly.
+I prefer early returns over nested ifs.
+Run migrations through the deploy script, not by hand.
+The mobile team consumes this API, so no breaking changes without a version bump.
+CSS lives in modules next to the component.
+Cache keys include the tenant id.
+After the incident we agreed to feature-flag every risky change.
+Public endpoints require an API key.

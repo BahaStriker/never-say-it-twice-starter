@@ -4,6 +4,8 @@
 //   1. A lasting instruction in the prompt is written down by the hook itself, as a
 //      provisional record with their words, the date and a best guess at the rest.
 //      Claude is asked to complete it; nothing depends on Claude choosing to remember.
+//      A sentence the patterns are less sure about is shown to Claude with the command
+//      that would keep it; that one is Claude's call.
 //   2. A correction ("I told you...", "again") about an existing rule means the rule was
 //      broken: from now on it is blocked, not just reminded.
 //   3. Rules for a folder or a task are brought up when the prompt is about that folder
@@ -17,9 +19,9 @@ const conditions = require('../conditions');
 const glob = require('../glob');
 const { projectRoot, today } = require('../project');
 const { scrubberFor } = require('../scrub');
-const { TASKS, ownWords, decisionSentences, guessFields, pathsIn } = require('../detect');
+const { TASKS, ownWords, decisionSentences, maybeSentences, guessFields, pathsIn } = require('../detect');
 const { isProjectWide } = require('../generate');
-const { TAG, full, pendingNotice, recallNotice } = require('../context');
+const { TAG, full, pendingNotice, maybeNotice, recallNotice } = require('../context');
 
 const CORRECTION = /\b(again|i told you|i said|i already|as i said|how many times|stop doing|still doing|once more|not again|keep(s)? (doing|breaking|ignoring))\b/i;
 const ASKS_ABOUT_MEMORY = /\b(agreed?|agreement|decided|decisions?|rules?|conventions?|remember(ed)?)\b/i;
@@ -58,7 +60,8 @@ module.exports = function userPromptSubmit(input) {
   const clean = scrubberFor(root);
 
   let all = record.readAll(root);
-  if (!all.length && !decisionSentences(prompt).length) return null;
+  const maybe = maybeSentences(prompt);
+  if (!all.length && !decisionSentences(prompt).length && !maybe.length) return null;
 
   // Rules that ended or went stale since the last look.
   const over = all.length ? conditions.review(root) : [];
@@ -98,6 +101,13 @@ module.exports = function userPromptSubmit(input) {
       session.shown.push(rec.id); // Claude is reading it right now
       parts.push(pendingNotice(rec));
     }
+  }
+
+  // 1b. A statement that might be meant to last: Claude is shown it and decides. Nothing is written.
+  if (maybe.length) {
+    const fresh = maybe.map((q) => clean(q).replace(/\s+/g, ' ').slice(0, 200))
+      .filter((q) => !all.some((r) => ['active', 'pending'].includes(r.status) && shared(q, r.source) >= Math.max(3, Math.ceil(words(q).size * 0.7))));
+    if (fresh.length) parts.push(maybeNotice(fresh.slice(0, 3), Math.max(0, fresh.length - 3)));
   }
 
   // 3. Rules for the folder or task the prompt is about; everything when asked what was agreed.

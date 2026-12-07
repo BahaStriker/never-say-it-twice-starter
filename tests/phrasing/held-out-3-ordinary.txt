@@ -1,0 +1,12 @@
+The tooltip is cut off on small screens.
+Paginate the results, twenty per page.
+Can you make the build faster?
+Swap the two columns in the table.
+Add a loading state to the submit button.
+Rewrite this query with a join.
+The date shows in UTC, it should show local time.
+Write a script that seeds the database.
+Hook up the new endpoint to the settings page.
+Round the total to two decimals.
+Stop logging the full request body in this handler.
+Tests are failing on main, see why.

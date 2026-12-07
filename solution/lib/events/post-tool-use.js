@@ -67,6 +67,11 @@ module.exports = function postToolUse(input) {
     }
     // The fixed one is settled, and a command that works now is no longer a failure.
     session.failures = recent.filter((f) => f !== fixed && f.command !== lessons.tidy(worked));
+    // A different command that may be the right way: remembered until the turn ends, when
+    // Claude is asked once whether it is a lesson.
+    for (const failure of session.failures) {
+      if (!failure.asked && lessons.looksRelated(failure, worked)) failure.instead = lessons.tidy(worked).slice(0, 200);
+    }
     state.save(input.session_id, session, root);
   }
 

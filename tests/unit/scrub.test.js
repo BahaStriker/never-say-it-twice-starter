@@ -160,3 +160,13 @@ test('scrub first, shorten after: a secret cut by a length limit leaves nothing 
     assert.ok(!clipped.includes(secrets.anthropicKey.slice(0, 12)), `limit ${limit}`);
   }
 });
+
+test('a .env value made of letters only is still removed, unless it is one of a few everyday words', (t) => {
+  const dir = makeFixture();
+  t.after(() => removeFixture(dir));
+  fs.appendFileSync(path.join(dir, '.env'), 'ADMIN=supersecretword\nMODE=production\nADMIN_PW=abcdefgh\n');
+  const known = knownSecrets(dir, {});
+  assert.ok(known.includes('supersecretword'), 'ordinary name, long value, letters only');
+  assert.ok(known.includes('abcdefgh'), 'a name the wider .env list knows');
+  assert.ok(!known.includes('production') && !known.includes('development'));
+});

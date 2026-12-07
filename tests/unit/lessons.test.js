@@ -8,7 +8,8 @@ const path = require('path');
 
 const record = require('../../solution/lib/record');
 const lessons = require('../../solution/lib/lessons');
-const { recordedInput, runHook, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
+const { recordedInput, runHook, runNsit, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
+const { isRecorderCommand } = require('../../solution/lib/allow');
 const { makeFixture, removeFixture, allFiles, findLeaks } = require('../helpers/fixture');
 const secrets = require('../helpers/fake-secrets');
 
@@ -154,4 +155,49 @@ test('job 4: a failure hidden behind a pipe is still a failure, and its fix stil
   const other = open();
   assert.strictEqual(runHook('PostToolUse', recordedInput('post-bash', { project, session: other.session,
     change: { tool_input: { command: 'cat notes.txt' }, tool_response: { stdout: 'Error: this is just text', stderr: '' } } })).stdout, '');
+});
+
+test('job 4: when the fix is a different command, Claude is asked once at the end of the turn whether it is a lesson', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  const stop = (change) => runHook('Stop', recordedInput(change ? 'stop-active' : 'stop', { project, session: s.session }));
+  s.fails('npm test', 'Exit code 1\nERR_NEEDS_STAGING: the full suite needs the staging database. Run the unit tests with: npm run test:unit');
+  assert.strictEqual(s.works('git status').stdout, '');
+  assert.strictEqual(s.works('npm run test:unit').stdout, '', 'a different command is not kept without asking');
+  assert.deepStrictEqual(record.readAll(project), []);
+
+  const asked = stop();
+  assert.strictEqual(asked.json.decision, 'block');
+  assert.match(asked.json.reason, /^\[nsit\] In this turn `npm test` failed with: ERR_NEEDS_STAGING: [^\n]*\. Later `npm run test:unit` worked\./);
+  // The command it offers is one the plugin approves by itself.
+  const offered = asked.json.reason.match(/nsit record --kind lesson .*--command-regex '[^']*'/)[0].replace('<what the failure showed>', 'The full suite needs the staging database.');
+  assert.ok(isRecorderCommand(offered), offered);
+  assert.strictEqual(stop().stdout, '', 'asked once');
+
+  // Recorded as offered, it replaces the line in CLAUDE.md that still said to run npm test.
+  runHook('SessionStart', recordedInput('session-start', { project, session: newSession() }));
+  const saved = runNsit(project, ['record', '--kind', 'lesson', '--said-by', 'observed-failure', '--source', 'npm test',
+    '--rule', 'Use `npm run test:unit`, not `npm test`.', '--why', 'The full suite needs the staging database.', '--command-regex', '(^|[;&|]\\s*)npm\\s+test(\\s|$)']);
+  assert.strictEqual(saved.code, 0, saved.out);
+  const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
+  assert.ok(md.includes('- Use `npm run test:unit`, not `npm test`.') && !md.includes('Run tests with `npm test`'), md);
+  const next = open();
+  assert.ok(denied(next.tries('npm test')));
+  assert.strictEqual(next.tries('npm run test:unit').stdout, '');
+});
+
+test('job 4: a lesson Claude words in its own way still replaces the line that named the failed command', (t) => {
+  const { project, open } = setup(t);
+  runHook('SessionStart', recordedInput('session-start', { project, session: newSession() }));
+  const saved = runNsit(project, ['record', '--kind', 'lesson', '--said-by', 'observed-failure', '--source', 'npm test',
+    '--rule', 'Run the unit tests with `npm run test:unit`.', '--why', '`npm test` needs the staging database and fails locally.']);
+  assert.strictEqual(saved.code, 0, saved.out);
+  const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
+  assert.ok(md.includes('- Run the unit tests with `npm run test:unit`.') && !md.includes('Run tests with `npm test`'), md);
+  assert.strictEqual(md.split('\n').filter((l) => /test/.test(l)).length, 1, 'one line about the tests');
+  // A turn in which nothing related worked afterwards is not asked about.
+  const s = open();
+  s.fails('npm run deploy', 'Exit code 1\nError: no credentials');
+  s.works('git status');
+  assert.strictEqual(runHook('Stop', recordedInput('stop', { project, session: s.session })).stdout, '');
 });

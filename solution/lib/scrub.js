@@ -84,6 +84,10 @@ function findEnvFiles(projectDir) {
   return found;
 }
 
+// Values of ordinary settings that are never secrets.
+const EVERYDAY_VALUES = new Set(['production', 'development', 'localhost', 'postgresql', 'memcached', 'undefined', 'anonymous',
+  'testing', 'staging', 'preview', 'sandbox', 'verbose', 'enabled', 'disabled', 'default', 'database', 'filesystem']);
+
 const fromEnvFiles = new Map(); // one read of the .env files per project and process
 
 function envFileSecrets(projectDir) {
@@ -108,9 +112,9 @@ function envFileSecrets(projectDir) {
     for (const [name, value] of parseEnvFile(text)) {
       if (!value) continue;
       if (SECRET_NAME_IN_ENV_FILE.test(name) && value.length >= 4) values.add(value);
-      // Other long values too, but not single plain words such as "production" or
-      // "localhost": removing those would damage ordinary rules.
-      else if (value.length > 8 && !/^[A-Za-z]+$/.test(value) && !isProjectPath(value)) values.add(value);
+      // Other long values too, except the few words that every .env file holds and
+      // every rule may use: removing "production" would damage ordinary rules.
+      else if (value.length > 8 && !EVERYDAY_VALUES.has(value.toLowerCase()) && !isProjectPath(value)) values.add(value);
     }
   }
   fromEnvFiles.set(projectDir, values);

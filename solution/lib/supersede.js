@@ -25,10 +25,15 @@ function swapOf(rec) {
 
 // The active rules that a new rule makes outdated.
 function outdatedBy(rec, all) {
+  const others = all.filter((r) => r.id !== rec.id && r.status === 'active');
   const swap = swapOf(rec);
-  if (!swap) return [];
-  const [good, bad] = swap;
-  return all.filter((r) => r.id !== rec.id && r.status === 'active' && tellsToUse(r.rule, bad) && !names(r.rule, good));
+  if (swap) return others.filter((r) => tellsToUse(r.rule, swap[1]) && !names(r.rule, swap[0]));
+  // A lesson from a failed command, however it is worded: its source is the command that
+  // failed, so a line that still tells the reader to run exactly that is outdated.
+  if (rec.kind === 'lesson' && rec.said_by === 'observed-failure' && /^[\w./-]+( [\w.:\/=-]+){1,4}$/.test(rec.source)) {
+    return others.filter((r) => r.kind !== 'lesson' && tellsToUse(r.rule, rec.source) && !names(rec.rule, r.rule));
+  }
+  return [];
 }
 
 // The line with the outdated way replaced by the new one: "`npm test`" becomes "`pnpm test`".

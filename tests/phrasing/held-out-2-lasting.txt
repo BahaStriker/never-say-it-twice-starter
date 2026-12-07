@@ -1,0 +1,15 @@
+We write all user-facing strings in sentence case.
+Never hard-code URLs, read them from the config module.
+For accessibility, images must have alt text.
+Per the security review, tokens expire after fifteen minutes.
+Don't import from src/internal outside the core package.
+Components are tested with Testing Library, not Enzyme.
+We settled on Tailwind for styling.
+Whenever you add an endpoint, document it in docs/api.md.
+The client insists on Safari 15 support.
+Nothing gets merged without a passing pipeline.
+Main is protected: changes go through pull requests.
+Stay out of the generated folder.
+Always wrap database calls in a transaction.
+Error messages should never expose stack traces.
+Use environment variables for anything that differs per deploy.

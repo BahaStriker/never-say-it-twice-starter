@@ -69,6 +69,17 @@ function pendingNotice(rec) {
   ].join('\n');
 }
 
+// What Claude is told when a sentence might be a lasting rule but the hook is not sure
+// enough to write it down itself.
+function maybeNotice(quotes, more) {
+  return [
+    `${TAG} Said in this message: ${quotes.map((q) => `"${q}"`).join('; ')}${more ? `; and ${more} more statement${more === 1 ? '' : 's'}` : ''}.`,
+    'Anything in it that is meant to hold beyond the task at hand (a rule, a decision, a convention, a constraint, a fact about how this project works) is kept, in this turn, with one pre-approved command per item:',
+    '  nsit record --rule "<one imperative line>" --why "<the reason given, or that none was given>" --source "<their words>" --said-by user [--applies-to "src/dir/**"|task:tests|all]',
+    'What only concerns the current task, such as a description of the bug at hand, is not recorded.',
+  ].join('\n');
+}
+
 // Why a tool call was stopped. The rule, its reason and where it came from are all quoted,
 // so Claude can act on it without looking anything up.
 function denyReason(hits) {
@@ -97,4 +108,4 @@ function recallNotice(records) {
   return [`${TAG} Agreed earlier for this project, and relevant to this message:`, ...records.map(full)].join('\n');
 }
 
-module.exports = { TAG, RECORDER, full, recorderHelp, sessionSummary, pendingNotice, denyReason, recallNotice };
+module.exports = { TAG, RECORDER, full, recorderHelp, sessionSummary, pendingNotice, maybeNotice, denyReason, recallNotice };

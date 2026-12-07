@@ -29,8 +29,26 @@ function endReason(predicate, root) {
     case 'branch-merged':
       return branchMerged(value, root) ? `the branch \`${value}\` was merged` : null;
     default:
-      return null; // prose: only a person can say
+      // In words. Only a person can say, with one exception: "the redesign is merged",
+      // said before any such branch existed, is checked against the branches there are now.
+      return /\bmerged?\b/i.test(value) ? mergedInWords(value, root) : null;
   }
+}
+
+const NOT_A_BRANCH_NAME = new Set(['the', 'branch', 'merged', 'merge', 'into', 'main', 'master', 'until', 'that', 'this', 'with',
+  'feature', 'release', 'been', 'gets', 'work', 'done', 'finished', 'ready', 'pull', 'request']);
+
+// A branch whose name holds a word of the condition, and that has been merged.
+function mergedInWords(text, root) {
+  const wanted = text.toLowerCase().split(/[^a-z0-9._\/-]+/).filter((w) => w.length >= 4 && !NOT_A_BRANCH_NAME.has(w));
+  if (!wanted.length) return null;
+  const current = (git(root, ['branch', '--format=%(refname:short)']) || '').split('\n');
+  // Branches already deleted after their merge are still named in merge commits and in this checkout's history.
+  const past = `${git(root, ['log', '--merges', '--format=%s', '-n', '200']) || ''}\n${git(root, ['reflog', 'show', '--format=%gs', '-n', '300', 'HEAD']) || ''}`
+    .split('\n').map((line) => (line.match(/^Merge branch '([^']+)'/) || line.match(/^merge ([^:\s]+):/) || [])[1]);
+  const names = [...new Set([...current, ...past].filter(Boolean))];
+  const hit = names.find((name) => wanted.some((w) => name.toLowerCase().includes(w)) && branchMerged(name, root));
+  return hit ? `the branch \`${hit}\` was merged, which is what "${text}" was waiting for` : null;
 }
 
 function branchMerged(name, root) {

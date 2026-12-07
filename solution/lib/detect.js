@@ -8,8 +8,80 @@ const fs = require('fs');
 const path = require('path');
 const { git, now, isoDate, isTracked } = require('./project');
 
-// Wording that marks a decision or an instruction meant to last.
-const DECISION = /\b(don't|do not|dont|never|always|from now on|we agreed|we decided|stop|leave\b.*\balone|use\b.*\b(?:not|instead of|rather than)\b|until|no longer|must not)\b/i;
+// Is this sentence an instruction meant to last, or just part of today's task?
+// Checked in this order; the lists were tuned against tests/phrasing/*.txt, two sets of
+// sentences the patterns were not written from.
+
+// 1. It points at the thing in front of us: about this task, not about the project.
+const ABOUT_THIS_TASK = /\b(here|yet|right now|this (?!project|repo|repository|codebase|code base|team|company|app|application|service|api|product|sprint|week|month|quarter|year|release)\w+|these \w+|on line \d+|for this (task|change|pr|fix)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
+
+// 2. It says so itself.
+const SAYS_IT_LASTS = /\b(from now on|going forward|in (the )?future|as a rule|the rule is|by convention|(our|the|a) convention|we (agreed|decided)|the team (agreed|decided)|(agreed|decided) (on|to|that)|for the record|remember that|keep in mind|in this (project|repo|repository|codebase|code base)|we('ll| will)? use|we('re| are) (standardi[sz]ing on|going with|moving to|switching to)|we (standardi[sz]ed on|settled on|switched to|moved to|went with)|the (agreement|policy|standard|guideline|decision) (with \w+ )?(is|was|says)|let's (go with|use|stick (to|with)|standardi[sz]e on|not|avoid|never|always|keep)|we no longer|no longer (support|supported|allowed)|off[- ]limits|hands off|it('s| is) important that|i('d| would)? (want|like) (all|every|each)|only ever|freeze|frozen)\b/i;
+
+// 3. "Don't forget ..." is a reminder; it only lasts when it says when.
+const REMINDER = /^(don't|do not|dont) (forget|worry|bother|mind)\b/i;
+const SAYS_WHEN = /\b(when|whenever|every time|each time|always|before (every|each|any)|after (every|each|any))\b/i;
+
+// 4. It starts by asking for a piece of work.
+const ASKS_FOR_WORK = new RegExp('^(' + [
+  'fix', 'add', 'remove', 'refactor', 'rename', 'write', 'rewrite', 'create', 'update', 'move', 'make(?! sure)', 'run', 'rerun', 'show',
+  'explain', 'bump', 'try', 'retry', 'wait', 'implement', 'delete', 'change', 'find', 'check', 'debug', 'test', 'build', 'install',
+  'open', 'revert', 'merge', 'commit', 'push', 'pull', 'stop the', 'keep (going|trying)', 'paginate', 'swap', 'hook', 'round', 'convert',
+  'split', 'sort', 'hide', 'log', 'lower', 'raise', 'extract', 'generate', 'replace', 'loop', 'clean', 'tidy', 'format', 'lint', 'deploy',
+  'set', 'get', 'put', 'give', 'tell', 'look', 'see', 'read', 'list', 'print', 'draw', 'render', 'wire', 'connect', 'migrate', 'upgrade',
+  'downgrade', 'configure', 'enable', 'disable', 'turn', 'switch', 'handle', 'catch', 'throw', 'return', 'wrap', 'inline', 'simplify',
+  'optimi[sz]e', 'speed', 'reduce', 'increase', 'limit', 'validate', 'document', 'describe', 'summari[sz]e', 'review', 'compare',
+  'investigate', 'reproduce', 'trace', 'profile', 'mock', 'stub', 'seed', 'reset', 'restart', 'start', 'launch', 'continue', 'finish',
+  'undo', 'redo', 'copy', 'paste', 'import', 'export', 'parse', 'serialize', 'encode', 'decode', 'scaffold', 'bootstrap', 'help',
+].join('|') + ')\\b', 'i');
+// ...unless it also says how the project does things: "run migrations through the script, not by hand".
+const SAYS_HOW = /,\s*not\b|\b(rather than|instead of|because|always|never)\b/i;
+
+// 5. It is phrased as a policy.
+const POLICY = /^(never|always|don't|do not|dont|avoid|prefer|stick (to|with)|keep\b|stay out|keep out|leave\b.*\balone|stop \w+ing\b|hold off|use\b.*\b(not|instead of|rather than)\b|(no|nobody|no one|nothing) \w+.*\bwithout\b|(whenever|every time|each time|when you)\b)/i;
+const NEEDS_EVERY = /^(make sure|ensure)\b/i; // "make sure the test passes" is about today
+const EVERY = /\b(all|every|each|any|always|never|whenever)\b/i;
+
+// 6. It speaks about all of something, says where things belong, or holds until something.
+const ABOUT_ALL = /\b(all|every|each|any)\b.*\b(must|should|needs?|has to|have to|requires?|gets?)\b|\b(must|should) (always|never)\b/i;
+const WHERE_THINGS_GO = /\b\w+s\s+(go|live|belong)\s+(in|into|under|next to|inside|at|with)\b/i;
+// "API responses use snake_case", "feature branches are named ...": how a kind of thing is done.
+const HOW_THINGS_ARE = /^(\w+ )?\w+s (use|are (named|written|stored|kept|edited|formatted|called|tested|built|deployed|reviewed|generated)|shouldn't|should not|must not|mustn't|must|should|can't|cannot)\b/i;
+const HOLDS_UNTIL = /\b(don't|do not|never|leave|hold off|hands off|avoid|stay out|keep out|no \w+)\b.*\buntil\b|\buntil\b.*\b(don't|do not|never|leave|hold off|hands off|avoid)\b/i;
+
+// 7. "always" and "never" about the project, not inside "the loop that never stops".
+const ALWAYS_NEVER = /\b(always|never)\b/i;
+const DESCRIBES_SOMETHING = /\b(that|which|who|it|they)('s| is| are)?\s+(never|always|no longer)\b|\bso (that )?.*\b(always|never)\b/i;
+
+const LEAD_IN = /^((oh|ok|okay|also|and|btw|by the way|please|note|fyi|remember(?=[,:])|one more thing)[,:]?\s+)+/i;
+
+function isLasting(sentence) {
+  const s = sentence.replace(LEAD_IN, '').trim();
+  if (s.length < 12 || s.endsWith('?')) return false;
+  if (ABOUT_THIS_TASK.test(s)) return false;
+  if (SAYS_IT_LASTS.test(s)) return true;
+  if (REMINDER.test(s)) return SAYS_WHEN.test(s);
+  if (ASKS_FOR_WORK.test(s)) return false;
+  if (NEEDS_EVERY.test(s)) return EVERY.test(s);
+  if (POLICY.test(s)) return true;
+  if (ABOUT_ALL.test(s) || WHERE_THINGS_GO.test(s) || HOW_THINGS_ARE.test(s) || HOLDS_UNTIL.test(s)) return true;
+  return ALWAYS_NEVER.test(s) && !DESCRIBES_SOMETHING.test(s);
+}
+
+// Most lasting statements are plain sentences about how the project is ("money is stored as
+// integer cents", "public endpoints require an API key"), and no pattern can tell those
+// from a remark about today's bug. So every statement that is not a question, not about
+// the thing in front of us and not a plain request for work is shown to Claude, with the
+// command that would keep it. The hook writes nothing for these; Claude decides.
+function mayBeLasting(sentence) {
+  const s = sentence.replace(LEAD_IN, '').trim();
+  if (s.length < 20 || s.split(/\s+/).length < 4 || s.endsWith('?') || ABOUT_THIS_TASK.test(s)) return false;
+  if (ASKS_FOR_WORK.test(s) && !SAYS_HOW.test(s)) return false;
+  return !isLasting(sentence);
+}
+
+const CONVENTION = /\b(always|from now on|going forward|use\b.*\b(?:not|instead of|rather than)\b|prefer|convention|as a rule|must|should)\b/i;
+
 // A sentence is only taken as a ban when it plainly is one. A ban is enforced by stopping
 // tool calls, so "don't forget to update docs/api.md" must not be read as "don't update".
 //   - a ban on changing something: "never edit src/billing", "leave X alone", "X is off limits"
@@ -17,7 +89,6 @@ const DECISION = /\b(don't|do not|dont|never|always|from now on|we agreed|we dec
 const NOT = "(?:never|do not|don't|dont|must not|should not|shouldn't|stop)";
 const BAN_ON_CHANGING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:hand-)?(?:edit|touch|modify|change|alter|update|delete|remove|rename|move|rewrite|refactor|write to|editing|touching|modifying|changing)\\b|\\bleave\\b.*\\balone\\b|\\b(?:is|are|stays?) off[- ]limits\\b|^hands off\\b|^stay out of\\b`, 'i');
 const BAN_ON_RUNNING = new RegExp(`^(?:please\\s+)?${NOT}\\s+(?:ever\\s+)?(?:run|use|execute|call|running|using)\\b`, 'i');
-const CONVENTION = /\b(always|from now on|use\b.*\b(?:not|instead of|rather than)\b)\b/i;
 
 // A task named in words, and the commands that belong to it.
 const TASKS = {
@@ -45,10 +116,16 @@ function sentences(text) {
 function decisionSentences(prompt) {
   const text = ownWords(prompt).trim();
   if (!text || text.endsWith('?')) return [];
-  return sentences(text).filter((s) => !s.endsWith('?') && s.length >= 12 && DECISION.test(s));
+  return sentences(text).filter(isLasting);
 }
 
-// Folder names in the project, down to three levels: name -> the paths that have it.
+// Sentences that might state a lasting instruction, for Claude to judge.
+function maybeSentences(prompt) {
+  const text = ownWords(prompt).trim();
+  if (!text || text.endsWith('?')) return [];
+  return sentences(text).filter(mayBeLasting);
+}
+
 const indexByRoot = new Map(); // walked once per process
 function folderIndex(root) {
   if (indexByRoot.has(root)) return indexByRoot.get(root);
@@ -139,7 +216,7 @@ const exactCommandRegex = (command) => `(^|[;&|]\\s*)${command.trim().split(/\s+
 
 // Everything the hook can work out from one sentence, as the start of a record.
 function guessFields(sentence, root) {
-  const rule = sentence.replace(/^((oh|ok|okay|also|and|btw|by the way|please|note|fyi|remember|one more thing)[,:]?\s+)+/i, '').trim();
+  const rule = sentence.replace(LEAD_IN, '').trim();
   const fields = {
     rule: rule.charAt(0).toUpperCase() + rule.slice(1),
     why: guessWhy(rule),
@@ -175,4 +252,4 @@ function guessFields(sentence, root) {
   return fields;
 }
 
-module.exports = { DECISION, TASKS, ownWords, decisionSentences, pathsIn, commandsIn, exactCommandRegex, guessEnd, guessWhy, guessFields };
+module.exports = { isLasting, mayBeLasting, maybeSentences, TASKS, ownWords, decisionSentences, pathsIn, commandsIn, exactCommandRegex, guessEnd, guessWhy, guessFields };

@@ -164,3 +164,20 @@ test('secrets in a prompt, in .env, in a config file and in the environment reac
     assert.ok(!result.stdout.includes(needle) && !stop.stdout.includes(needle), `${name} in hook output`);
   }
 });
+
+test('a statement the patterns are unsure about is shown to Claude with the command, and nothing is written', (t) => {
+  const { project, session, input, prompt } = setup(t);
+  const before = allFiles(project).sort();
+  const result = prompt('Add a health endpoint. Money is stored as integer cents, floats caused rounding bugs last year.');
+  assert.match(result.context, /^\[nsit\] Said in this message: "Money is stored as integer cents, floats caused rounding bugs last year\."/);
+  assert.ok(result.context.includes('nsit record --rule') && result.context.includes('--said-by user'));
+  assert.deepStrictEqual(allFiles(project).sort(), before, 'no record, no generated file');
+  assert.strictEqual(runHook('Stop', input('stop')).stdout, '', 'and nothing is asked at the end of the turn');
+  assert.deepStrictEqual(stateFiles(session), []);
+
+  // Once it is in the record, saying it again is not announced again.
+  const kept = runNsit(project, ['record', '--rule', 'Store money as integer cents.', '--why', 'Floats caused rounding bugs.',
+    '--source', 'Money is stored as integer cents, floats caused rounding bugs last year.', '--said-by', 'user', '--kind', 'decision']);
+  assert.strictEqual(kept.code, 0, kept.out);
+  assert.strictEqual(prompt('Money is stored as integer cents, floats caused rounding bugs last year.').stdout, '');
+});

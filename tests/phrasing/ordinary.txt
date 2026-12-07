@@ -1,0 +1,36 @@
+Fix the loop that never stops.
+Retry until it passes.
+Add a button that always stays visible.
+Refactor the function so it doesn't allocate.
+Make sure the test passes.
+Remove the code that's no longer used.
+Keep going until all tests are green.
+Stop the dev server and restart it.
+Use a map instead of a loop here.
+Don't change the tests, just fix the implementation.
+Add a field that is never null.
+Please don't commit yet.
+Run the tests and tell me if they pass.
+Update the README.
+Rename getUser to fetchUser.
+Write a function that returns the first item or null.
+Avoid the N+1 query in this endpoint.
+Make the header sticky.
+Wait until I confirm before deleting anything.
+Let's go with option B for this one.
+Use the existing helper rather than writing a new one here.
+The error should never reach the user in this flow.
+Bump the version.
+Show me the diff.
+Stop, that's wrong.
+Try again.
+Add input validation to the signup form.
+The page must load in under a second, see what you can do.
+Remember to add the import you forgot.
+This test keeps failing, find out why.
+Add a note to the changelog for this fix.
+Explain what this function does.
+Move the helper into utils.
+The modal should close when I press escape.
+Don't forget the semicolon on line 12.
+Create a migration that adds the email column.

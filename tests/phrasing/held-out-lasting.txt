@@ -1,0 +1,20 @@
+We standardized on ESLint flat config last month.
+Database access always goes through the repository classes.
+Please never mock the payment gateway in integration tests.
+Oh, and API responses use snake_case, that's what mobile expects.
+Use dayjs rather than moment in this codebase.
+Do not add console.log calls to production code.
+Until the migration is finished, don't rename any table.
+Each service must expose a /healthz endpoint.
+Secrets belong in the vault, not in config files.
+We always squash before merging.
+Going forward we deploy on Tuesdays only.
+Keep controllers thin; business logic lives in services.
+I'd like every public function to have a docstring.
+Nobody touches the infra folder without talking to ops.
+The agreement with design is that spacing uses the 8px grid.
+Feature branches are named feature/<ticket>-<slug>.
+Don't use default exports, the bundler tree-shakes named ones better.
+Translations are edited in Crowdin, never by hand.
+Let's stick with REST for the public API.
+Any change to the schema needs a migration and a rollback.

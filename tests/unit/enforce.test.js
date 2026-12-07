@@ -284,3 +284,23 @@ test('a rule Claude records itself is not shown back to it as a reminder', (t) =
   assert.strictEqual(s.write('src/api/health.js').stdout, '');
   assert.match(denied(open().write('src/api/health.js')), /^\[nsit\] Not run yet:/, 'a later session is reminded once');
 });
+
+test('job 2: "until the redesign is merged", said before the branch existed, ends when such a branch is merged', (t) => {
+  const { project, open, git } = setup(t);
+  const { id } = billingRule(project, ['--ends-when', 'prose:the redesign is merged']);
+  assert.deepStrictEqual(record.read(project, id).ends_when, ['prose:the redesign is merged'], 'no branch to tie it to yet');
+  assert.ok(denied(open().edit('src/billing/invoice.js')));
+
+  git('checkout', '-q', '-b', 'feature/checkout-redesign');
+  fs.writeFileSync(path.join(project, 'src/billing/checkout.js'), 'exports.v2 = true;\n');
+  git('add', 'src/billing/checkout.js');
+  git('commit', '-q', '-m', 'Redesign checkout');
+  assert.ok(denied(open().edit('src/billing/invoice.js')), 'the branch exists but is not merged');
+  git('checkout', '-q', 'main');
+  git('merge', '-q', '--no-ff', 'feature/checkout-redesign', '-m', "Merge branch 'feature/checkout-redesign'");
+
+  assert.strictEqual(denied(open().edit('src/billing/invoice.js')), null);
+  const rec = record.read(project, id);
+  assert.strictEqual(rec.status, 'ended');
+  assert.match(rec.ended_reason, /^the branch `feature\/checkout-redesign` was merged, which is what "the redesign is merged" was waiting for/);
+});

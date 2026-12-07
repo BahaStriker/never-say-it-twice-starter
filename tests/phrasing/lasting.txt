@@ -1,0 +1,36 @@
+Let's go with Postgres for the new service.
+We'll use pnpm for this repo.
+Going forward, all dates are stored in UTC.
+Make sure every endpoint has a rate limit.
+Remember that the staging database is shared with QA.
+Keep in mind that src/legacy is frozen.
+src/billing is off limits this sprint.
+Only ever deploy from the release branch.
+Avoid lodash in new code.
+All new components must be written in TypeScript.
+Please keep the public API backwards compatible.
+We decided to drop IE support.
+The team agreed on two-space indentation.
+Prefer named exports over default exports.
+Hands off the migrations folder for now.
+No new dependencies without asking me first.
+Tests go next to the code they test.
+By the way, we no longer support Node 16.
+For the record, the client wants British spelling in all copy.
+Hold off on refactoring auth until the audit is done.
+Every PR needs a changelog entry.
+Our convention is kebab-case for file names.
+Stick to the existing error format.
+It's important that we log every failed login.
+In this project we write commit messages in the imperative.
+I want all SQL in the repository layer.
+Note: the payments module is being rewritten, so freeze it.
+As a rule, feature flags live in config/flags.ts.
+You should always run the linter before committing.
+We're standardising on Vitest.
+The rule is: no direct DB access from controllers.
+From now on, use the logger instead of console.log.
+Never push directly to main.
+Don't touch the vendor folder.
+We agreed that API errors use the problem+json format.
+Leave the legacy importer alone until Q2.

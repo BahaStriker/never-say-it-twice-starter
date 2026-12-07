@@ -1,0 +1,20 @@
+The dropdown never closes when I click outside, fix that.
+Add retries so the job doesn't fail on a timeout.
+Clean up the imports in this module.
+Make the test deterministic.
+Until the fetch resolves, show a spinner.
+Convert this class to a function component.
+Why is the build always slow on CI?
+Don't worry about the styling for now.
+Log the error instead of swallowing it here.
+Split this file into two.
+Remove every console.log from this file.
+Sort the list so the newest item is always first.
+I think the cache never expires, can you check.
+Add a guard so the handler doesn't run twice.
+Write tests for the invoice total.
+Use async/await in this function instead of callbacks.
+Keep trying different seeds until the flaky test reproduces.
+Hide the button unless the user is an admin.
+Delete the branch after merging this PR.
+Make sure it compiles.

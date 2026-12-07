@@ -72,6 +72,18 @@ function fixes(failure, worked) {
   return a !== b && normalise(a) && normalise(a) === normalise(b);
 }
 
+// Could `worked` be another way of doing what `failure` tried? Not the same thing started
+// differently (that is a fix, and needs nobody's judgement), but a command that shares a
+// word with it: `npm test` and `npm run test:unit`, or `make test`.
+function looksRelated(failure, worked) {
+  const parts = (command) => normalise(command).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  const failed = parts(failure.command);
+  const now = new Set(parts(worked));
+  // The program itself ("git") is shared by too many commands to mean anything.
+  const telling = failed.length > 1 ? failed.slice(1) : failed;
+  return tidy(worked) !== tidy(failure.command) && telling.some((w) => now.has(w));
+}
+
 // The lesson as a record, ready to be written.
 function lessonFrom(failure, worked, taken) {
   const failed = tidy(failure.command);
@@ -95,4 +107,4 @@ function lessonFrom(failure, worked, taken) {
   };
 }
 
-module.exports = { WINDOW, normalise, firstErrorLine, commandRegex, isRoutine, fixes, lessonFrom, tidy, failedQuietly };
+module.exports = { WINDOW, normalise, firstErrorLine, commandRegex, isRoutine, fixes, looksRelated, lessonFrom, tidy, failedQuietly };
