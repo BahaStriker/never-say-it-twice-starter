@@ -45,7 +45,7 @@ reads by itself, and hooks enforce it.
 
 | Hook | What it does |
 |---|---|
-| SessionStart | Takes the instruction lines of your `CLAUDE.md` into the record. Checks every rule's end condition and the code it refers to. Rewrites the generated files. Tells Claude which rules are in force and which ones no longer are, even if `CLAUDE.md` still shows them. |
+| SessionStart | Takes the instruction lines of your `CLAUDE.md`, and of the files it imports with `@`, into the record. Checks every rule's end condition and the code it refers to. Rewrites the generated files. Tells Claude which rules are in force and which ones no longer are, even if `CLAUDE.md` still shows them. |
 | UserPromptSubmit | Writes a provisional record when the prompt holds a lasting instruction. Shows Claude any other statement that might be meant to last, with the command that keeps it. Brings up rules for the folder or task the prompt is about. Turns a correction ("I told you...") into a block. |
 | PreToolUse | Stops an edit or a command that goes against a rule. Shows a rule once before the first edit in its folder. Never acts on a rule that has ended. Approves the plugin's own `nsit` command. |
 | PostToolUse, PostToolUseFailure | Notes a failed command and pairs it with its fix. Re-checks the rules after `git merge`, `git mv`, `rm` and the like. |
@@ -67,11 +67,15 @@ Everything it keeps is in your project, in plain Markdown.
 |---|---|---|
 | `.claude/memory/<id>.md` | The record: one file per rule. Front matter for code, a few lines below it for people. Ended, stale and replaced rules stay here with the reason. | When a rule is noted, completed, broken, ended or replaced |
 | `CLAUDE.md`, between `<!-- never-say-it-twice:start -->` and `<!-- never-say-it-twice:end -->` | One line per active rule for the whole project, with the reason in a few words. Always rebuilt from the record. | When such a rule changes |
-| `CLAUDE.md`, your own lines | A line is rewritten where it stands when a newer rule replaces it, when a newer rule corrects the command it names, or when git says the code it names was renamed. The same line twice under one heading is kept once. All other lines are written back byte for byte. | Only in those cases |
+| Your own lines, in `CLAUDE.md`, in a file it imports with `@` (an `AGENTS.md`, say) or in your own `.claude/rules` files | A line is rewritten where it stands when a newer rule replaces it, when a newer rule corrects the command it names, or when git says the code it names was renamed. The same line twice under one heading is kept once. All other lines are written back byte for byte. | Only in those cases |
 | `.claude/rules/nsit-<folder>.md` | Rules for a folder, with `paths:` front matter. Always rebuilt from the record. | When such a rule changes |
 | The system temp folder, `nsit-<session id>/state.json` | What matters during one session only: which rules were already shown, the first error line of a recent failed command. Never in the project. | During a session |
 
 It writes nothing into the plugin's own folder, and nothing anywhere else.
+
+If the project has an `AGENTS.md` and no `CLAUDE.md`, Claude Code reads the `AGENTS.md`, and
+would stop doing so the moment a `CLAUDE.md` appears. So when the plugin has to create a
+`CLAUDE.md` there, the file starts with `@AGENTS.md`.
 
 A record looks like this:
 
@@ -165,7 +169,7 @@ uses a network module.
 
 ## What was checked, and how
 
-- `tests/run`: 81 fast tests, no model calls. They pipe hook inputs recorded from real
+- `tests/run`: 85 fast tests, no model calls. They pipe hook inputs recorded from real
   sessions into the plugin's scripts and look at what comes out and what is written. The
   secret tests plant made-up secrets in a prompt, in a failing command and its output, in
   `.env`, in a config file and in the environment, then search the whole project tree and
@@ -175,10 +179,20 @@ uses a network module.
   limits until a branch is merged; `npm test` failing and `pnpm test` working; `npm test`
   failing and a different command working; a rule going stale after `git mv`.
 - The five scenarios were run three times in a row on unchanged plugin code (commit
-  `21717d6`, model `sonnet`): 15 of 15 passed. An earlier version with four scenarios
-  (commit `7373dc9`) passed 12 of 12 the same way, and 4 of 4 once on Claude Code's default
-  model at the time (`claude-fable-5-2`). The default model has not been run on the
-  current code.
+  `88b5b17`, model `sonnet`): 15 of 15 passed. Earlier versions passed the same way (12 of
+  12 at `7373dc9`, 15 of 15 at `21717d6`). On Claude Code's default model only an early
+  version has been run, once: 4 of 4.
+- **A real project.** The plugin was tried through `./try-plugin` on a clone of the public
+  `modelcontextprotocol/python-sdk` repo (1,726 files; its `CLAUDE.md` is one line,
+  `@AGENTS.md`, with 166 lines of instructions behind it). Session start took 0.2 s, took
+  21 of its instruction lines into the record, and changed none of the project's files. In
+  four real sessions: a decision said in passing was recorded with its reason; a new
+  session answered who said it, when and why; an ordinary edit in the folder the rule is
+  about went through; and `uv pip install`, which that project's own `AGENTS.md` forbids,
+  was stopped. That try also found four faults, all fixed and now covered by tests:
+  imports were not followed, a bullet wrapped over several lines was cut to its first line,
+  a word that happened to be a folder name scoped a rule to that folder, and a prohibition
+  about one thing in a folder would have stopped every edit there.
 - **Reading prompts.** `tests/phrasing/` holds four pairs of lists: sentences that state
   something lasting, and ordinary requests. The first pair was used to tune the patterns;
   each later pair was written after the patterns had changed and scored before anything
@@ -202,6 +216,10 @@ uses a network module.
   own guess at scope and reason.
 - **Paths in a Bash command are read from its words.** A path built by a script or a
   variable is not seen. Edit and Write calls are matched exactly.
+- **A prohibition for a folder stops every change there only when it bans changing that
+  folder** ("never edit X", "leave X alone", "X is off limits"). A prohibition about
+  something else that lives there ("never add a dependency to X") is shown once before the
+  first change, and Claude decides. `nsit record` says which of the two a saved rule is.
 - **Only plain bans are enforced without review.** A line the plugin read by pattern alone
   stops a tool call only if it plainly bans changing a named path or running a quoted
   command. Anything else is a reminder until it is recorded with `nsit`.
@@ -219,6 +237,7 @@ uses a network module.
   path is reported as missing.
 - **Only instruction lines that name a tracked path, a quoted command or a scope are
   taken from `CLAUDE.md`** into the record. General advice stays where it is, untouched.
+  Imports are followed to Markdown files only, four hops deep, and not into a README.
 - **An edit that Claude Code rejects before running hooks** (text that does not match the
   file) never reaches the plugin.
 - **Per-session temp state is not cleaned up by the plugin**; the system's temp folder is.

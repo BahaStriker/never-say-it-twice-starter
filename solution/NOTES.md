@@ -114,6 +114,18 @@ means the docs say so and I did not test it.
   prompt's context, Claude declined the edit by itself; the deny only fired when the
   attempt was asked for outright. The deny is the second line of defence, not the first.
 
+### Found on a real project
+
+- **`AGENTS.md` and `CLAUDE.md`** (docs, `memory` page). With an `AGENTS.md` and no
+  `CLAUDE.md`, Claude Code reads the `AGENTS.md`. With both, it reads only the `CLAUDE.md`,
+  unless that imports the `AGENTS.md` with `@AGENTS.md`. So a plugin that creates a
+  `CLAUDE.md` in an `AGENTS.md`-only project silently switches the project's own
+  instructions off, unless the new file imports them.
+- **`@path` imports** are expanded up to four hops deep, relative to the importing file,
+  and not inside code spans or code blocks (docs). The public project I tried has a
+  one-line `CLAUDE.md`, `@AGENTS.md`.
+- Real instruction files wrap their bullets at 80 columns. A bullet is several lines.
+
 ### `claude plugin eval`
 
 Not used for the main tests. Each run is one session in an empty workspace, and no
@@ -195,3 +207,14 @@ Changes made while building, each because a test or a real session showed the ne
 18. **A condition in words that mentions a merge is checked against the branches that
     exist now,** so "until the redesign is merged" ends even when it was said before the
     branch was created.
+19. **The project's instructions are wherever Claude Code loads them from,** not only
+    `CLAUDE.md`: the files it imports with `@`, and `AGENTS.md` when there is no
+    `CLAUDE.md`. A `CLAUDE.md` the plugin creates next to an `AGENTS.md` imports it.
+20. **A bullet wrapped over several lines is one instruction,** read whole and replaced
+    whole.
+21. **An imported line applies to the whole project** (that is where its file applies),
+    unless it plainly bans changing a path. A word that is also a folder name only scopes
+    a rule where the sentence treats it as a place.
+22. **A prohibition stops every change in its folder only when it bans changing that
+    folder.** "Never add a dependency to src/mcp", recorded for `src/mcp/**`, is shown
+    once before the first change there instead. The recorder says which it is.
