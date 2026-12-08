@@ -253,6 +253,47 @@ function lessonFrom(failures, worked, taken) {
   };
 }
 
+// What changes how a command's output looks or what it leaves behind, and never whether
+// it works: left out of a lesson about running tests, linting or building.
+const ONLY_OUTPUT = /^(-v+|--verbose|-q+|--quiet|--silent|--colou?r(=\S+)?|--no-colou?r|--no-header|--progress|--no-progress)$/;
+const ONLY_OUTPUT_SETTING = /^(PYTHONDONTWRITEBYTECODE|PYTHONUNBUFFERED|FORCE_COLOR|NO_COLOR|CLICOLOR|CLICOLOR_FORCE|PY_COLORS|TERM|COLUMNS|LINES|PAGER|GIT_PAGER|NODE_NO_WARNINGS|NPM_CONFIG_COLOR)=/;
+const isSetting = (word) => /^\w+=/.test(word);
+function essential(command, family) {
+  if (!['test', 'lint', 'build'].includes(family)) return command;
+  const words = command.split(' ');
+  const kept = words.filter((word, i) => !(isSetting(word) && words.slice(0, i).every(isSetting) ? ONLY_OUTPUT_SETTING.test(word) : ONLY_OUTPUT.test(word)));
+  return kept.some((word) => !isSetting(word)) ? kept.join(' ') : command;
+}
+
+// When `worked` is `failed` with things added, those things: `PYTHONPATH=src` in front,
+// `-s tests` behind. Null when the two differ in any other way.
+function addedTo(failed, worked) {
+  const base = failed.split(' ');
+  const groups = [];
+  let group = [];
+  let i = 0;
+  const close = () => { if (group.length) groups.push(group.join(' ')); group = []; };
+  for (const word of worked.split(' ')) {
+    if (i < base.length && base[i] === word) { i++; close(); }
+    else if (isSetting(word)) { close(); groups.push(word); }
+    else group.push(word);
+  }
+  close();
+  return i === base.length && groups.length ? groups : null;
+}
+
+// The task a lesson belongs to, as a scope: a lesson about running the tests applies to
+// running the tests, not to everything.
+const TASK_OF = { test: 'tests', migrate: 'migrations', build: 'build', lint: 'lint', install: 'install', run: 'start' };
+const taskOf = (command) => TASK_OF[familyOf(command)] || null;
+// The command a lesson says to use: the first one it quotes.
+const recommended = (rec) => (String(rec.rule).match(/`([^`]+)`/) || [])[1] || '';
+// Is this command line the recommended command, give or take what only changes its output?
+function follows(rec, command) {
+  const want = recommended(rec);
+  return Boolean(want) && (String(command).includes(want) || essential(tidy(command), familyOf(command)).includes(want));
+}
+
 const HOW = { test: 'Run the tests with', build: 'Build with', lint: 'Lint with', install: 'Install dependencies with',
   migrate: 'Run the migrations with', run: 'Start it with' };
 
@@ -260,26 +301,38 @@ const HOW = { test: 'Run the tests with', build: 'Build with', lint: 'Lint with'
 // worked. It is provisional: Claude keeps or drops it, because only someone who saw the
 // turn can tell a wrong command from a bug that was fixed in between.
 function chainLesson(family, failures, worked, taken) {
-  const general = generalise([...new Set(failures.map((f) => f.command))].slice(0, 5), tidy(worked));
+  const asRun = [...new Set(failures.map((f) => f.command))].slice(0, 5);
+  const general = generalise(asRun.map((c) => essential(c, family)), essential(tidy(worked), family));
   const final = general.worked;
   const forms = general.failed;
-  const [first, ...others] = forms;
+  // What made the difference, when the working command is a failed one with things added.
+  const at = forms.findIndex((form) => addedTo(form, final));
+  const base = at === -1 ? forms[0] : forms[at];
+  const added = at === -1 ? null : addedTo(base, final);
+  const others = forms.filter((form) => form !== base);
+  const line = (failures.find((f) => essential(f.command, family).startsWith(base)) || failures[0]).line;
+  const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0]);
+  const why = added
+    ? `Needs ${list(added.map((a) => `\`${a}\``))}: without ${added.length === 1 ? 'it' : 'them'}, \`${base}\` fails here with "${line}"`
+    : `\`${base}\` fails here: ${line}`;
+  // Recognised by the forms that are known to fail, and by nothing else: never by the
+  // command the lesson recommends, which may be a failed form with more behind it.
+  const regexFor = (form) => (new RegExp(exactRegex(form)).test(final) ? exactRegex(form).replace(/\(\\s\|\$\)$/, '\\s*($|[;&|]|\\d?>)') : exactRegex(form));
   return {
     ...record.blank(),
     id: record.makeId(`${family} ${final}`, taken),
     rule: `${HOW[family]} \`${final}\`.`,
-    why: `\`${first}\` fails here: ${failures[0].line}${others.length ? `. Also failed: ${others.map((c) => `\`${c}\``).join(', ')}` : ''}`,
+    why: why + (others.length ? `. Also failed: ${others.map((c) => `\`${c}\``).join(', ')}` : ''),
     kind: 'lesson',
     status: 'pending',
     said_by: 'observed-failure',
     date: stamp(),
-    source: first,
-    applies_to: ['all'],
-    // Recognised by the forms that are known to fail, and by nothing else.
-    trigger: { tools: ['Bash'], command_regex: forms.map(exactRegex).join('|') },
+    source: asRun[at === -1 ? 0 : at],
+    applies_to: [`task:${TASK_OF[family]}`],
+    trigger: { tools: ['Bash'], command_regex: forms.map(regexFor).join('|') },
     depends_on: [],
   };
 }
 
 module.exports = { WINDOW, normalise, firstErrorLine, failureLine, familyOf, cleanSuccess, commandRegex, exactRegex, isRoutine, fixes,
-  looksRelated, lookingAround, attemptsIn, generalise, lessonFrom, chainLesson, tidy };
+  looksRelated, lookingAround, attemptsIn, generalise, essential, addedTo, taskOf, recommended, follows, lessonFrom, chainLesson, tidy };

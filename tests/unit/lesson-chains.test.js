@@ -90,7 +90,7 @@ test('(b) commands are grouped by the task they are for', () => {
   for (const none of ['git status', 'ls -la', 'cat README.md', 'echo test', 'cd src']) assert.strictEqual(lessons.familyOf(none), null, none);
 });
 
-test('(b) attempts at one task that end in a clean success are noted as a lesson, with the first error as the why', (t) => {
+test('(b) attempts at one task that end in a clean success are noted as a lesson, with what made the difference as the why', (t) => {
   const { project, open } = setup(t);
   const s = open();
   s.ran('python3 -m unittest discover -v 2>&1 | tail -30', NO_TESTS);
@@ -102,8 +102,8 @@ test('(b) attempts at one task that end in a clean success are noted as a lesson
   const [lesson, ...more] = lessonsIn(project);
   assert.deepStrictEqual(more, []);
   assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.');
-  assert.strictEqual(lesson.why, '`python3 -m unittest discover -v` fails here: Ran 0 tests in 0.000s. Also failed: `python -m pytest`, `python3 -m pytest`');
-  assert.deepStrictEqual([lesson.status, lesson.said_by, lesson.source, lesson.applies_to], ['pending', 'observed-failure', 'python3 -m unittest discover -v', ['all']]);
+  assert.strictEqual(lesson.why, 'Needs `PYTHONPATH=src` and `-s tests`: without them, `python3 -m unittest discover` fails here with "Ran 0 tests in 0.000s". Also failed: `python -m pytest`, `python3 -m pytest`');
+  assert.deepStrictEqual([lesson.status, lesson.said_by, lesson.source, lesson.applies_to], ['pending', 'observed-failure', 'python3 -m unittest discover -v', ['task:tests']]);
   assert.match(lesson.date, /^\d{4}-\d{2}-\d{2}/);
 
   assert.match(worked.context, /^\[nsit\] Noted from this turn, as a possible lesson for later sessions:/);
@@ -139,11 +139,12 @@ test('(c) at the end of the turn Claude is asked once to keep or drop the lesson
   assert.ok(asked.json.reason.includes(`nsit dismiss ${id}`), 'and a way out for a one-off');
   assert.strictEqual(s.stop().stdout, '', 'asked once');
 
-  // Kept as offered: it becomes active and is written out.
+  // Kept as offered: it becomes active, and is on the one page that lists everything kept.
   const kept = runNsit(project, ['record', '--id', id]);
   assert.strictEqual(kept.code, 0, kept.out);
   assert.strictEqual(record.read(project, id).status, 'active');
-  assert.match(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), /^- Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`\. Why: `python3 -m unittest discover -v` fails here: Ran 0 tests/m);
+  assert.match(fs.readFileSync(path.join(project, '.claude', 'memory', 'INDEX.md'), 'utf8'),
+    /^\| active \| Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`\. \| Needs `PYTHONPATH=src` and `-s tests`: without them, `python3 -m unittest discover` fails here with "Ran 0 tests/m);
 
   // Another turn, another chain, but Claude is already continuing because of a stop hook: not asked.
   const other = open();
@@ -153,7 +154,7 @@ test('(c) at the end of the turn Claude is asked once to keep or drop the lesson
   assert.strictEqual(other.stop().stdout, '');
 });
 
-test('(d) the next session is told the lesson at the start, and stopped if it tries a form that is known to fail', (t) => {
+test('(d) the next session is told the lesson when the task comes up, and stopped if it tries a form that is known to fail', (t) => {
   const { project, open } = setup(t);
   const first = open();
   first.ran('python3 -m unittest discover -v', '', NO_TESTS);
@@ -162,9 +163,10 @@ test('(d) the next session is told the lesson at the start, and stopped if it tr
   runNsit(project, ['record', '--id', lessonsIn(project)[0].id]);
 
   const next = open();
-  const said = next.start().context;
-  assert.ok(said.includes('- Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`. Why: `python3 -m unittest discover -v` fails here: Ran 0 tests in 0.000s'), said);
-  assert.ok(said.includes('Said by a failed command on '));
+  assert.ok(next.start().context.includes('1 more rule applies only to certain folders or tasks'));
+  const said = runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session: next.session, change: { prompt: 'Please run the tests.' } })).context;
+  assert.ok(said.includes('- Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`. Why: Needs `PYTHONPATH=src` and `-s tests`: without them, `python3 -m unittest discover` fails here with "Ran 0 tests in 0.000s"'), said);
+  assert.ok(said.includes('Said by a failed command on ') && said.includes('Applies to the task "tests".'), said);
 
   for (const known of ['python3 -m unittest discover -v', 'python -m pytest', 'python -m pytest -q tests', 'python3 -m unittest discover -v 2>&1 | tail -20']) {
     const reason = denied(next.tries(known));
@@ -225,7 +227,7 @@ test('the task is found inside a line that also looks around: `ls tests; python3
     'import unittest\n\nfrom ledger import total\ntest_adds_up (test_total.TotalTest) ... ok\n\n' + ONE_TEST);
   const [lesson] = lessonsIn(project);
   assert.ok(lesson, 'the lesson was noted');
-  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -v -s tests`.');
+  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.');
   assert.strictEqual(lesson.source, 'python3 -m unittest discover -v');
   runNsit(project, ['record', '--id', lesson.id]);
   const next = open();
@@ -243,7 +245,7 @@ test('the command the hook offers for a lesson is accepted as offered, also when
   const kept = runNsit(project, ['record', '--id', lesson.id]);
   assert.strictEqual(kept.code, 0, kept.out);
   const saved = record.read(project, lesson.id);
-  assert.deepStrictEqual([saved.status, saved.applies_to], ['active', ['all']], 'kept as it was noted: for the whole project');
+  assert.deepStrictEqual([saved.status, saved.applies_to], ['active', ['task:tests']], 'kept as it was noted: for running the tests, not for the file the failed command named');
   assert.ok(saved.trigger.command_regex && !saved.trigger.path_glob, 'still recognised by the failing command, not by a path');
 });
 
@@ -256,8 +258,8 @@ test('two attempts in one line: the one that failed and the one that worked are 
     'Traceback (most recent call last):\n  File "runpy.py", line 197, in _run_module_as_main\nImportError: Start directory is not importable: \'tests\'\n---\ntest_adds_up (test_total.TotalTest) ... ok\n\n' + ONE_TEST);
   assert.match(both.context, /^\[nsit\] Noted from this turn, as a possible lesson for later sessions:/);
   const [lesson] = lessonsIn(project);
-  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -v -s tests`.');
-  assert.strictEqual(lesson.why, '`python3 -m unittest discover -v` fails here: Ran 0 tests in 0.000s. Also failed: `python3 -m unittest discover -v -s tests -t .`');
+  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.');
+  assert.strictEqual(lesson.why, 'Needs `PYTHONPATH=src` and `-s tests`: without them, `python3 -m unittest discover` fails here with "Ran 0 tests in 0.000s". Also failed: `python3 -m unittest discover -s tests -t .`');
 
   // When nothing after the failure looks like a success, the whole line failed.
   const other = open();
@@ -349,4 +351,55 @@ test('a lesson the project\'s own instructions already state adds no second line
   const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
   assert.ok(md.includes('- Use `uv run --frozen ruff check`, not `ruff check`.'), md);
   assert.ok(!md.includes('not `pytest`'), md);
+});
+
+// --- Second review: cleaner lessons ---------------------------------------------------------
+
+test('a lesson keeps what made the difference and nothing else, says so in its why, and belongs to its task', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.ran('python3 -m unittest discover -v 2>&1 | tail -30', NO_TESTS);
+  s.ran('PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -v 2>&1 | tail -5', ONE_TEST);
+  const [lesson] = lessonsIn(project);
+  // No piping, no -v, no setting that only changes what is left behind.
+  assert.strictEqual(lesson.rule, 'Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.');
+  assert.strictEqual(lesson.why, 'Needs `PYTHONPATH=src` and `-s tests`: without them, `python3 -m unittest discover` fails here with "Ran 0 tests in 0.000s"');
+  assert.deepStrictEqual(lesson.applies_to, ['task:tests']);
+  assert.strictEqual(lesson.source, 'python3 -m unittest discover -v', 'the quote is the command as it was run');
+  assert.strictEqual(runNsit(project, ['record', '--id', lesson.id]).code, 0);
+  assert.ok(!fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('unittest'), 'a rule for a task is not written into CLAUDE.md');
+
+  const next = open();
+  assert.ok(!next.start().context.includes('unittest'), 'and not told to a session that is not running tests');
+  // It comes back when the task comes up: with a message about tests...
+  const asked = runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session: newSession(), change: { prompt: 'Run the tests and tell me if they pass.' } }));
+  assert.ok(asked.context.includes('Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.'), asked.context);
+  // ...and before the first other test command of a session, once.
+  assert.ok(denied(next.tries('make test')).includes('Run the tests with `PYTHONPATH=src python3 -m unittest discover -s tests`.'));
+  assert.strictEqual(next.tries('make test').stdout, '');
+  // The way that failed is stopped every time, however it is dressed up.
+  for (const stopped of ['python3 -m unittest discover', 'python3 -m unittest discover -v', 'python3 -m unittest discover -v 2>&1 | tail -30']) {
+    assert.ok(denied(next.tries(stopped)), stopped);
+  }
+  // The way that works is never in the way, and neither is a command for another task.
+  const other = open();
+  for (const fine of ['PYTHONPATH=src python3 -m unittest discover -s tests', 'npm run build',
+    'PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -v 2>&1 | tail -5']) {
+    assert.strictEqual(other.tries(fine).stdout, '', fine);
+  }
+});
+
+test('a lesson never stops the command it recommends', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('npm test', 'Exit code 1\nERR_WORKER_OUT_OF_MEMORY: a worker ran out of memory');
+  s.ran('npm test -- --runInBand', '3 passing');
+  const [lesson] = lessonsIn(project);
+  assert.strictEqual(lesson.rule, 'Run the tests with `npm test -- --runInBand`.');
+  assert.strictEqual(lesson.why, 'Needs `-- --runInBand`: without it, `npm test` fails here with "ERR_WORKER_OUT_OF_MEMORY: a worker ran out of memory"');
+  runNsit(project, ['record', '--id', lesson.id]);
+  const next = open();
+  assert.strictEqual(next.tries('npm test -- --runInBand').stdout, '');
+  assert.ok(denied(next.tries('npm test')));
+  assert.ok(denied(next.tries('npm test 2>&1 | tail -20')));
 });

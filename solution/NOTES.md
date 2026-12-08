@@ -287,3 +287,16 @@ Changes made in the review round (each with a test that failed first):
     what ended, went stale or was replaced, each with its reason. It is rewritten at the
     end of every hook and every `nsit` command in which a rule file was written or
     removed, through the same scrubbing write as everything else.
+40. **A lesson about how a task runs keeps what made the difference, and belongs to the
+    task.** Output piping, flags and settings that only change what is printed or left
+    behind (`-v`, `PYTHONDONTWRITEBYTECODE=1`) are left out. When the working command is a
+    failed one with things added, the why names them: "Needs `PYTHONPATH=src` and `-s
+    tests`: without them, ... fails here with ...". Its scope is the task (`task:tests`),
+    so it is not written into CLAUDE.md or told at every session start; it comes back
+    with a message about that task, and before the first other command for that task. The
+    ways known to fail are stopped every time; the recommended command never is (also
+    when it is a failed one with more behind it). Whether a setting changed the result
+    cannot be known without running the command again, which a hook must not do, so the
+    settings left out are a fixed list of ones that never do. A lesson of the kind "use
+    `pnpm test`, not `npm test`" (the same thing started another way) stays a rule for
+    the whole project: it says which runner the project uses.

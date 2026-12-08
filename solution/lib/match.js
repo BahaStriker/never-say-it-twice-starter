@@ -7,6 +7,7 @@
 
 const path = require('path');
 const glob = require('./glob');
+const lessons = require('./lessons');
 const { relative } = require('./project');
 const { bansChanging } = require('./detect');
 
@@ -78,11 +79,20 @@ function touches(rec, input, root) {
     if (!tools.includes('Bash')) return null;
     const command = String(toolInput.command || '');
     if (trigger.command_regex) {
+      const task = rec.applies_to.find((s) => s.startsWith('task:'));
+      // A lesson from a failed command about how a task runs here ("run the tests with X"):
+      // its pattern names the ways that are known to fail. Those are against it; X itself
+      // never is; and any other command for that task is the moment to bring it up.
+      if (task && rec.kind === 'lesson' && rec.said_by === 'observed-failure' && lessons.recommended(rec)) {
+        if (lessons.follows(rec, command)) return null;
+        if (test(trigger.command_regex, command)) return 'breaks';
+        return lessons.taskOf(command) === task.slice(5) ? 'moment' : null;
+      }
       if (!test(trigger.command_regex, command)) return null;
       // A pattern that stands for a task ("when running tests, ...") only says when the
       // rule comes up; running the task is never against it. Any other pattern names the
       // command not to run.
-      return rec.applies_to.some((s) => s.startsWith('task:')) ? 'moment' : 'breaks';
+      return task ? 'moment' : 'breaks';
     }
     if (trigger.content_regex || !globs.length) return null;
     // Either a command that changes files and names a path of the rule, or output sent

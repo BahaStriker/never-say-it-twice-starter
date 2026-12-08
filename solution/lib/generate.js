@@ -108,8 +108,9 @@ function syncOwnLines(root) {
       const replacedBy = rec.status === 'superseded' && (rec.ended_reason.match(/^replaced by ([a-z0-9-]+)/) || [])[1];
       const by = replacedBy && records.find((r) => r.id === replacedBy);
       const moved = rec.status === 'stale' && rec.ended_reason.match(/^`([^`]+)` moved to `([^`]+)`/);
-      if (by && by.status === 'active' && isProjectWide(by) && !by.origin && !supersede.startsItAnotherWay(supersede.swapOf(by))) {
-        // The newer rule takes the old line's place. (Not when it only changes how a command
+      if (by && by.status === 'active' && (isProjectWide(by) || by.kind === 'lesson') && !by.origin && !supersede.startsItAnotherWay(supersede.swapOf(by))) {
+        // The newer rule takes the old line's place: a rule for the whole project, or a
+        // lesson about the task the line was about. (Not when it only changes how a command
         // is started: the line may say more than that, so it is corrected where it stands.)
         replacement = bulletOf(rec.origin_line) + clean(record.oneLine(by)).replace(/^- /, '');
         Object.assign(by, record.write(root, { ...by, origin: file, origin_line: replacement }));

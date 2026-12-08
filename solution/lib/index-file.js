@@ -25,6 +25,9 @@ function enforcement(rec) {
   const isTask = rec.applies_to.some((scope) => scope.startsWith('task:'));
   const hasPlace = t.path_glob || rec.applies_to.some((scope) => scope !== 'all' && !scope.startsWith('task:'));
   if (t.content_regex) return stopped('writing matching text');
+  if (t.command_regex && isTask && rec.kind === 'lesson' && rec.said_by === 'observed-failure') {
+    return `${stopped('a way of running it that is known to fail')}; shown once per session before another command for that task`;
+  }
   if (t.command_regex) return isTask ? 'shown once per session, before the first command of that task runs' : stopped('a matching command');
   if (hasPlace) return breaksByBeingThere(rec) ? stopped('every change there') : 'shown once per session, before the first change there';
   if (isTask) return 'brought up when a message is about that task';
