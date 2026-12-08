@@ -112,3 +112,14 @@ test('a secret is removed in more of the ways people say one', () => {
   ];
   for (const text of untouched) assert.strictEqual(clean(text), text);
 });
+
+test('where a rule applies is read from the rule, not from its reason', (t) => {
+  // "deploy" and "tests" are in the reasons here; the rules are about merging and about naming.
+  const [merge] = written(t, 'Nothing gets merged without two approvals, a bad deploy would cost real money.');
+  assert.deepStrictEqual(merge.applies_to, ['all']);
+  const [naming] = written(t, 'Always name feature flags after the ticket, because the tests look them up by that name.');
+  assert.deepStrictEqual(naming.applies_to, ['all']);
+  // A rule that is about a task keeps its task.
+  const [tests] = written(t, 'Always run the tests with the --runInBand flag, because the workers run out of memory.');
+  assert.deepStrictEqual(tests.applies_to, ['task:tests']);
+});

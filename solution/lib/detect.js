@@ -457,7 +457,10 @@ function guessFields(sentence, root, { after = '' } = {}) {
   }
   const paths = pathsIn(rule, root);
   const commands = commandsIn(rule);
-  const task = Object.keys(TASKS).find((name) => TASKS[name].words.test(rule));
+  // The task is read from the rule itself, not from the reason given for it: "nothing
+  // gets merged without approval, a bad deploy would cost money" is not about deploys.
+  const withoutWhy = fields.why && rule.includes(fields.why) ? rule.replace(fields.why, ' ') : rule;
+  const task = Object.keys(TASKS).find((name) => TASKS[name].words.test(withoutWhy));
   const swap = rule.match(/\buse\s+[`'"]?([\w.@-]+)[`'"]?,?\s+(?:not|instead of|rather than)\s+[`'"]?([a-z][\w.@-]*)/i);
   if (CONVENTION.test(rule)) fields.kind = 'convention';
   if (paths.length) {

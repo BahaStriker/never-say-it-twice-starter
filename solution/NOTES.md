@@ -427,3 +427,25 @@ Changes made in the review round (each with a test that failed first):
     there. It does not treat it as a new session: provisional records, the counters and
     the failed-command window stay as they are, and the record waiting to be completed at
     the end of the running turn is still asked about at Stop (it used to be dropped).
+56. **Blind rounds** (`tests/phrasing/blind-*.txt`, scored offline by
+    `tests/phrasing/blind.js`): prompts written by a fresh subagent that was given only
+    the six jobs and a project layout. What round 1 changed, by kind and not by sentence:
+    - **An end in words** is read from "once X ... we can drop it", "while X is running",
+      "for this sprint", "for the next two weeks" (a date), "lifts after the 15th" (a
+      date), and from the sentence after the rule when that sentence says when it ends.
+      "Once" and "after" count only next to a word that says the rule is then over, so
+      "run lint after the build" has no end.
+    - **About now, not a rule:** "don't touch that line, just ...", "from now on down to
+      line 80 ..., finish it", "I can never remember ...".
+    - **Rules said in more ways:** a label with an adjective ("House rule:"), "we dont use
+      X anymore", "one thing for the future: ...", a rule for a stretch of time.
+    - **The reason without "because":** the clause after a comma, a spaced hyphen or a
+      colon that states something next to a clause that instructs; "X belongs to the
+      platform team"; or the next sentence when it says what went wrong ("we lost a week
+      of work that way"). A clause that only says when ("while the audit is running") is
+      not a reason.
+    - **Secrets:** "as the passphrase ... I used X", and, in any sentence that speaks of
+      a password, token, key and the like, a word that looks made up (letters and digits
+      with two digits and three parts, or mixed case with a digit, or a part mixing
+      letters and digits). Not paths, files, versions, dates, all-capitals names or
+      well-known names with a number.
