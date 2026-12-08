@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { scrub, knownSecrets } = require('./scrub');
+const { scrub, knownSecrets, projectWords } = require('./scrub');
 
 // Writes text to file after taking secrets out. projectDir says where to look for .env files.
 // Returns the text that was written.
@@ -13,12 +13,13 @@ const { scrub, knownSecrets } = require('./scrub');
 // damages text it did not write. Every new or changed line is still scrubbed.
 function safeWrite(file, text, projectDir, { keepExistingLines = false } = {}) {
   const secrets = knownSecrets(projectDir, process.env);
-  let clean = scrub(text, secrets);
+  const known = projectWords(projectDir);
+  let clean = scrub(text, secrets, known);
   if (keepExistingLines && clean !== text) {
     let existing = new Set();
     try { existing = new Set(fs.readFileSync(file, 'utf8').split('\n')); } catch { /* new file */ }
     clean = String(text).split('\n')
-      .map((line) => (existing.has(line) ? line : scrub(line, secrets)))
+      .map((line) => (existing.has(line) ? line : scrub(line, secrets, known)))
       .join('\n');
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });

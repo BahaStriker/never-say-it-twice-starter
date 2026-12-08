@@ -43,7 +43,7 @@ const SHAPES = [
 // After "is", "was" or ":" only something that looks like a value is removed (it has a
 // digit or a symbol, mixes cases, or is quoted), so "the token is expired" and "a note on
 // the password: never share it" stay as they are. After "=" anything is a value.
-const SECRET_WORD = '(?:pass(?:word|wd|phrase|code)s?|pin(?:\\s?code)?|tokens?|api[ -]?keys?|keys?|secrets?|credentials?|auth|otp|(?:recovery|backup|access|security|verification|one[- ]time|unlock|door|entry|gate|alarm)\\s+codes?)';
+const SECRET_WORD = '(?:pass(?:word|wd|phrase|code)s?|pin(?:\\s?code)?|tokens?|api[ -]?keys?|keys?|secrets?|credentials?|creds|pw|pwd|dsn|auth|otp|(?:recovery|backup|access|security|verification|one[- ]time|unlock|door|entry|gate|alarm)\\s+codes?)';
 // "key rotation", "token lifetime", "auth middleware": about the thing, not its value.
 const NOT_A_VALUE_NEXT = '(?!\\s+(?:algorithm|rotation|type|format|length|size|name|prefix|file|path|policy|store|manager|vault|field|column|header|middleware|flow|scheme|provider|server|service|endpoint|url|expiry|lifetime|ttl)\\b)';
 const A_VALUE = '(`[^`\\n]+`|"[^"\\n]+"|\'[^\'\\n]+\'|[^\\s,;"\'`]+)';
@@ -79,24 +79,77 @@ function looksMadeUp(word) {
   if (plain === word) return switches(word) >= 3;
   return word.split(/[-_]+/).some((part) => part.length >= 4 && switches(part) >= 2);
 }
-function madeUpWordsNearASecretWord(text) {
+// A sentence is about a secret when it speaks of one of the words above, or of logging in,
+// signing in, a "pass" (the noun: "the wifi pass", "pass for the lab"), a webhook or a
+// connection string. In such a sentence every word that looks like a value goes, wherever
+// it stands: "never log in to staging as admin with Orchid-Lamp-404 from scripts".
+const ABOUT_A_SECRET = new RegExp([
+  `\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`,
+  '\\b(?:logins?|log(?:ged|ging|s)?[ -]?in|sign(?:ed|ing|s)?[ -]?in|signin|webhooks?|conn(?:ection)? strings?)\\b',
+  '\\b(?:the|a|my|our|your|wifi|wi-fi|admin|root|db|database|staging|prod|production|guest|lab)\\s+pass\\b|\\bpass\\s+(?:for|is|was)\\b|\\bpass\\s*[:=]',
+].join('|'), 'i');
+
+// Names that take a number: Node18, Http2Server, OAuth2, Release-2026, sha256.
+const TAKES_A_NUMBER = new Set(['sha', 'md', 'utf', 'iso', 'rfc', 'aes', 'rsa', 'hs', 'rs', 'es', 'ed', 'auth', 'oauth', 'http', 'https', 'ipv', 'base',
+  'argon', 'bcrypt', 'scrypt', 'pbkdf', 'node', 'python', 'py', 'java', 'jdk', 'jre', 'php', 'ruby', 'go', 'ios', 'android', 'chrome', 'firefox',
+  'safari', 'windows', 'win', 'ubuntu', 'debian', 'macos', 'html', 'css', 'mp', 'web', 'net', 'sql', 'tls', 'ssl', 'ssh', 'api', 'app', 'gen',
+  'rev', 'ver', 'version', 'build', 'step', 'phase', 'test', 'case', 'page', 'line', 'port', 'issue', 'ticket', 'pr', 'task', 'sprint',
+  'release', 'chapter', 'section', 'figure', 'table', 'level', 'tier', 'type', 'mode', 'plan', 'option', 'round', 'day', 'week', 'month',
+  'year', 'quarter', 'q', 'h', 's', 'ec', 'k', 'x', 'v', 'log', 'neo', 'route', 'react', 'vue', 'angular', 'dotnet', 'core', 'gpt', 'model']);
+const isAName = (piece) => { const m = piece.match(/^([A-Za-z]+)\d{1,4}[a-z]{0,2}$/); return Boolean(m) && TAKES_A_NUMBER.has(m[1].toLowerCase()); };
+
+// Does a word look like a value someone chose or copied, rather than a name?
+//   - it is six characters or more;
+//   - it has a symbol inside it (Sunny!Day2024), or mixes letters and digits;
+//   - it is not written all in lower case (an identifier, a branch, a slug) or all in
+//     capitals (HMAC-SHA256, PR-4521), unless letters and digits switch the way they do in
+//     a generated token (see looksMadeUp);
+//   - joined words need two words before their number (Orchid-Lamp-404, not Release-2026);
+//   - in a CamelCase word the digits must not belong to a name (Velvet77Moon, not
+//     loginV2Handler or Http2Server).
+function looksLikeASecretValue(word) {
+  if (word.length < 6) return false;
+  // A symbol with letters or digits on both sides of it: not the "=" that ends `API_KEY=`.
+  if (/[A-Za-z0-9][!@#$%^&*+=~]+[A-Za-z0-9]/.test(word)) return true;
+  if (!/[A-Za-z]/.test(word) || !/\d/.test(word)) return false;
+  if (looksMadeUp(word)) return true;
+  if (/^[a-z0-9_-]+$/.test(word) || /^[A-Z0-9_-]+$/.test(word)) return false;
+  const parts = word.split(/[-_]+/);
+  if (parts.length > 1 && parts.every((part) => /^[A-Za-z]+$/.test(part) || /^\d+$/.test(part))) return parts.filter((part) => /^[A-Za-z]+$/.test(part)).length >= 2;
+  const pieces = parts.flatMap((part) => part.split(/(?<=[a-z0-9])(?=[A-Z])/));
+  return pieces.some((piece) => /\d/.test(piece) && !isAName(piece));
+}
+
+// `known` are words the project's own rule text already uses: names here, whatever they look like.
+function valuesInSentencesAboutASecret(text, known) {
   // (Sentences end at a full stop, "!" or "?" followed by a space: not inside "River!Stone2021".)
   return text.split(/(?<=[.!?]\s)|(?<=\n)/).map((sentence) => {
-    if (!SPEAKS_OF_A_SECRET.test(sentence)) return sentence;
-    // Whole words only, and not part of a path, a file name or a version.
+    if (!ABOUT_A_SECRET.test(sentence)) return sentence;
+    // Whole words only, and not part of a path, a file name, a URL or a version.
     return sentence.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, found) => {
       // What ends the sentence is not part of the word.
       const tail = (found.match(/[!?]+$/) || [''])[0];
-      const word = found.slice(0, found.length - tail.length);
-      return looksMadeUp(word) ? `${before}${MARK}${tail}` : all;
+      const whole = found.slice(0, found.length - tail.length);
+      // `NAME=value`: the name stays, the value is what is looked at.
+      const assigned = whole.match(/^([A-Za-z_][A-Za-z0-9_]*=)(.*)$/);
+      const name = assigned ? assigned[1] : '';
+      const word = assigned ? assigned[2] : whole;
+      return looksLikeASecretValue(word) && !(known && known.has(word)) ? `${before}${name}${MARK}${tail}` : all;
     });
   }).join('');
 }
 
-// (Something with a letter or a digit in it: not the `**` of Markdown after "Secrets:".)
+// "staging creds are admin / Plum-Kettle-71", "the login is root:Kestrel7Wing": a pair. The
+// second half goes whatever it looks like; the first stays when it is an everyday account
+// name. Not "login is email/password based": a word for a kind of secret is not a value.
+const A_PAIR = /\b((?:creds|credentials?|logins?|log-?in details|account details)\b(?:[^.;!?\n]{0,40}?\b(?:are|is|was|were)\s+|\s*[:=–-]\s*))([^\s\/,;:|]{2,})(\s*[\/:|]\s*)([^\s,;]{3,})/gi;
+const A_KIND_OF_SECRET = /^(pass(word|wd|phrase|code)?s?|pw|pwd|pin|tokens?|keys?|secrets?|otp|sso|oauth\d?|ldap|saml|2fa|mfa|based|only|required|optional)$/i;
+
+// After "is", "was" or ":" a value has a letter or a digit in it (not the `**` of Markdown
+// after "Secrets:") and a digit, a symbol, mixed case, or three joined parts.
 const looksLikeAValue = (v) => /[A-Za-z0-9]/.test(v) && (/\d/.test(v) || /[!@#$%^&*+~]/.test(v) || /[a-z][A-Z]/.test(v) || (v.match(/[-_]/g) || []).length >= 2);
 
-function saidInWords(text) {
+function saidInWords(text, known) {
   let out = text.replace(SAID_AFTER, (all, lead, link, value, next) => {
     const quote = /^[`"']/.test(value) ? value[0] : '';
     const inner = quote ? value.slice(1, -1) : value;
@@ -123,7 +176,14 @@ function saidInWords(text) {
     return !word.includes(MARK) && (aPhraseWithADigit(word) || looksMadeUp(word)) ? `${lead}${MARK}${tail}` : all;
   });
   out = out.replace(SAID_TYPED, (all, verb, value, rest) => (looksLikeAValue(value) && !value.includes(MARK) && !value.includes('/') ? `${verb}${MARK}${rest}` : all));
-  return madeUpWordsNearASecretWord(out);
+  out = out.replace(A_PAIR, (all, lead, user, between, pass) => {
+    const tail = (pass.match(/[.!?)]+$/) || [''])[0];
+    const value = pass.slice(0, pass.length - tail.length);
+    if (A_KIND_OF_SECRET.test(value) || A_KIND_OF_SECRET.test(user) || value.includes(MARK) || !value) return all;
+    const first = EVERYDAY_USERS.has(user.toLowerCase()) || user.includes(MARK) ? user : MARK;
+    return `${lead}${first}${between}${MARK}${tail}`;
+  });
+  return valuesInSentencesAboutASecret(out, known);
 }
 
 // A long run of letters and digits that looks random rather than like a name.
@@ -273,11 +333,12 @@ function knownSecrets(projectDir, env) {
 // take the month out of every date the plugin writes.
 const alone = (value) => new RegExp(`(?<![A-Za-z0-9]|[0-9][-:./])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9]|[-:./][0-9])`, 'g');
 
-function scrub(text, secrets) {
+// `known` (optional) are words that are names in this project: see projectWords().
+function scrub(text, secrets, known) {
   let out = String(text);
   for (const value of secrets || []) out = value.length >= 4 ? out.split(value).join(MARK) : out.replace(alone(value), MARK);
   for (const [shape, replacement] of SHAPES) out = out.replace(shape, replacement);
-  out = saidInWords(out);
+  out = saidInWords(out, known);
   out = out.replace(LONG_RUN, (run) => (looksRandom(run) ? MARK : run));
   return out;
 }
@@ -286,13 +347,32 @@ function scrub(text, secrets) {
 // Scrub first, shorten after: a secret cut in half no longer matches anything.
 function scrubberFor(projectDir) {
   const secrets = knownSecrets(projectDir, process.env);
-  return (text) => scrub(text, secrets);
+  const known = projectWords(projectDir);
+  return (text) => scrub(text, secrets, known);
+}
+
+// The words the project's own rule text already uses (.claude/memory and .claude/rules):
+// a word that stands in a rule from earlier is a name of this project, not a secret that
+// was just said. Only words that could be taken for a value are collected.
+function projectWords(projectDir) {
+  const words = new Set();
+  if (!projectDir) return words;
+  for (const dir of [path.join(projectDir, '.claude', 'memory'), path.join(projectDir, '.claude', 'rules')]) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((name) => name.endsWith('.md')); } catch { continue; }
+    for (const name of names.slice(0, 500)) {
+      let text = '';
+      try { text = fs.readFileSync(path.join(dir, name), 'utf8'); } catch { continue; }
+      for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,}/g)) if (looksLikeASecretValue(m[0])) words.add(m[0]);
+    }
+  }
+  return words;
 }
 
 // Would this one word be changed by the scrubber, wherever it stands? Asked about ids:
 // an id is a file name and is quoted in commands, so it has to come through untouched.
 function wouldBeRemoved(word, secrets) {
-  return scrub(word, secrets) !== word || looksMadeUp(word);
+  return scrub(word, secrets) !== word || looksLikeASecretValue(word);
 }
 
-module.exports = { scrub, scrubberFor, knownSecrets, wouldBeRemoved, parseEnvFile, MARK };
+module.exports = { scrub, scrubberFor, knownSecrets, projectWords, wouldBeRemoved, parseEnvFile, MARK };

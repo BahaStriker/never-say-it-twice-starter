@@ -483,3 +483,17 @@ Changes made in the review round (each with a test that failed first):
     pair. The pair rule applies to `.env` files, and in the environment only under a name
     that says so (AUTH, CRED, LOGIN, BASIC): on this machine it otherwise took a
     timestamp and a list of text-encoding flags for credentials.
+61. **A secret anywhere in a sentence that is about one.** A sentence is about a secret
+    when it speaks of a password, passphrase, pin, token, key, secret, credentials, creds,
+    pw, pwd, dsn, a code (recovery, access, ...), of logging or signing in, of a "pass"
+    as a noun, of a webhook or of a connection string. In such a sentence every word that
+    looks like a value goes, wherever it stands. A value is six characters or more and
+    has a symbol inside it or mixes letters and digits; it is not all lower case (an
+    identifier, a branch, a slug) and not all capitals (HMAC-SHA256, PR-4521) unless
+    letters and digits switch as in a generated token; joined words need two words before
+    their number (Orchid-Lamp-404, not Release-2026); in a CamelCase word the digits must
+    not belong to a name (Velvet77Moon, not loginV2Handler, Http2Server, Node18). A word
+    that the project's own rule text in `.claude/` already uses is a name. "creds are
+    admin / X" and "login is root:X" are pairs: the second half goes whatever it looks
+    like, the first stays when it is an everyday account name. In `NAME=value` the name
+    stays and the value is what is looked at.
