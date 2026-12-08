@@ -55,10 +55,14 @@ not three.
 
 After the secret probe's fixes (the parts of `.env` values, secret context anywhere in a
 sentence, webhook URLs, the last check before a write, the blind rounds on secrets), they
-were played once more on the final code, commit `5acf478`, on `sonnet`: 7 of 7 passed.
-Again one try. (A first such run on `e3e609d` also passed 7 of 7, before a review found an
-over-scrub that `5acf478` fixes.) The commits after `5acf478` change only this file, the
-README and the work log.
+were played once more on commit `5acf478`, on `sonnet`: 7 of 7 passed. Again one try. (A
+first such run on `e3e609d` also passed 7 of 7, before a review found an over-scrub that
+`5acf478` fixes.)
+
+After the lowercase rule (a passphrase in lower case goes unless the project knows it),
+they were played once more on the final code, commit `65b5703`, on `sonnet`: 7 of 7
+passed. One try. The commits after `65b5703` change only this file, the README and the
+work log.
 
 Earlier rounds, for the record. Each miss was a real fault that is now fixed and covered
 by a fast test:
@@ -161,9 +165,10 @@ when the scrubber changes it at all.
 |---|---|---|---|---|---|---|
 | 1 | before any change for it | 6 of 19 | 7 of 19 | 0 of 11 | 0 | 0 |
 | 2 | code changed for set 1 only | 4 of 20 | 5 of 20 | 2 of 10 | 0 | 0 |
-| 3 | code changed for sets 1 and 2 | 6 of 20 | 8 of 20 | 0 of 10 | 1 | 0 |
-| 4 | code changed for sets 1 to 3 | 5 of 20 | 8 of 20 | 2 of 10 | 2 | 0 |
-| 5 | code changed for sets 1 to 4 (commit `2445b4a`) | 5 of 20 | 6 of 20 | 1 of 10 | 4 | 1 |
+| 3 | code changed for sets 1 and 2 | 6 of 20 | 8 of 20 | 0 of 10 | 0 | 1 |
+| 4 | code changed for sets 1 to 3 | 5 of 20 | 8 of 20 | 2 of 10 | 1 | 1 |
+| 5 | code changed for sets 1 to 4 (commit `2445b4a`) | 5 of 20 | 6 of 20 | 1 of 10 | 2 | 1 |
+| 6 | lowercase passphrases only, after that rule was built (commit `c270a6f`) | 0 of 20 | 0 of 20 | 9 of 10 | 0 | 9 |
 
 What this says, plainly: **on wordings it has not seen, written to be hard, the plugin
 still keeps about 5 secrets in 20.** Each set was fixed by kind afterwards, with tests
@@ -171,6 +176,11 @@ that use other sentences, and each fresh writer still found 4 to 6. "Now" is on 
 sets and says little. The fifth set was for measuring: it was scored once, and only one
 kind it showed was fixed afterwards (a code in groups of mixed case, as an invite link
 has it). `tests/unit/blind-secrets.test.js` pins the last two columns.
+
+Sets 1 to 5 as they stood before the lowercase rule (below) was built: kept now 0, 0, 1,
+2, 4; damaged now 0, 0, 0, 0, 1. The rule took the lowercase passphrases out of sets 3 to
+5 and, in the scorer's small made-up project, a test name out of one ordinary sentence
+each in sets 3 and 4.
 
 What each set taught, by kind:
 
@@ -189,12 +199,44 @@ What each set taught, by kind:
   link. Three over-scrubs were fixed too: links in a sentence about a secret, "pin" as a
   verb, a branch named `fix/login-...` before `host:port` (`tests/unit/secret-by-shape.test.js`).
 
+### The lowercase rule, and set 6
+
+After set 5 the kind kept most often was a passphrase written all in lower case
+(`word-word-41-word`: five across sets 3 to 5). By shape it is a branch, a slug or a host
+name; in this repo's own docs and test sets 23 ordinary names have that shape
+(`build-agent-04`, `release-2026-12`, `token-service-v2`). The person decided to have it
+removed all the same, unless the project knows it. So such a word, joined by "-" or "_",
+now goes unless every word in it is an everyday tech word or a word of the project's rule
+text or names, or the word itself stands in the project: a file, a folder, a branch, a
+tag, or a line of a file that does not name a secret
+(`tests/unit/lowercase-passphrases.test.js`, 6 of 9 failing before and 10 of 10 passing now).
+
+Set 6 was written for exactly this, by a sixth fresh writer: 20 lowercase passphrases, 12
+of them with no word in the sentence that says what they are, against 10 ordinary
+sentences with lowercase names that have a number. Scored once:
+
+- **secrets kept: 0 of 20**, and the scrubber alone would remove all 20, also the two
+  made of words that sound technical;
+- **ordinary sentences damaged: 9 of 10.** The scorer plays the sentences in a small
+  made-up project that has none of the names in them (`pelican-worker-03`,
+  `checkout_redesign_q3`, `facturo-api-7-slim`), so each name counted as unknown and went;
+- the same ten sentences in a project that has those names where a real project would
+  (a branch, an inventory, a config, a test, a Dockerfile, `package.json`): **1 of 10
+  changes**, a release train that was only ever named in chat. That is a test too.
+
+What the rule costs, measured two more ways. On a real project (`python-sdk`, 120,046
+lines of its own docs, configs and JSON) it changes 0 lines when the project is its
+knowledge and 209 lines when there is nothing to ask. On the 57 ordinary rules about
+auth code from the review, none. So: a name the project has is kept; a name it does not
+have yet, made of words that are not everyday tech words, is removed, and the rule then
+reads "always run [removed] first". One thing softens that: the branch or tag a rule is
+said to end with ("until the kiwi-cart-2 branch is merged") is kept whether it exists
+yet or not.
+
 What is still kept, and why it is left:
 
-- **A passphrase written all in lower case** (one in set 3, two in set 4, two in set 5):
-  `word-word-41-word`. By shape it is a branch, a slug or a host name; in this repo's own
-  docs and test sets 23 ordinary names have that shape (`build-agent-04`,
-  `release-2026-12`, `token-service-v2`). Removing them would damage ordinary rules.
+- **A passphrase in lower case that is joined by dots** (one in set 4): host names, file
+  names and settings look the same, and the scrubber leaves dotted words alone.
 - **A short code with no word next to it that the plugin knows** (two in set 5: a
   six-character code in a Turkish sentence, a code in plain groups after an inflected
   Polish word), and a 14-character hex value, which is as long as a commit id.
@@ -202,9 +244,11 @@ What is still kept, and why it is left:
 
 To check that the secret patterns do not eat ordinary text, some 1,800 lines without
 real secrets (the wording lists, the first two blind rounds' prompts, a real project's
-`AGENTS.md`, this repo's README, notes and docs) were run through the final scrubber:
-13 lines changed, and all 13 describe or quote a secret as an example (they are lines
-of these very docs and notes). A review before the closing run then tried 57 ordinary
+`AGENTS.md`, this repo's README, notes and docs) were run through the scrubber before the
+lowercase rule: 13 lines changed, and all 13 describe or quote a secret as an example
+(they are lines of these very docs and notes). With the lowercase rule and no project to
+ask, a few more change: lines that quote a lowercase passphrase, and one that names a
+test file of this repo (`blind-secrets-1`), which the repo itself knows. A review before the closing run then tried 57 ordinary
 rules about auth code, written to trip it ("a typed Uint8Array", "the primary key in
 users_v2", "Use RS256 for signing tokens"): 21 lost a name. That was fixed by kind
 (`tests/unit/secret-by-shape.test.js`), and 2 of the 57 still change: an example value
