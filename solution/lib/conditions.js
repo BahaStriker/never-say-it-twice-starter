@@ -109,7 +109,7 @@ function takenOver(ref, root) {
 // Where a missing path went, if git recorded a rename. Looks at the last 300 commits only.
 function movedTo(dep, root) {
   const log = git(root, ['log', '--diff-filter=R', '-M', '--name-status', '--format=', '-n', '300']);
-  if (!log) return null;
+  if (log === null) return null; // no git here
   for (const line of log.split('\n')) {
     const [status, from, to] = line.split('\t');
     if (!status || !status.startsWith('R') || !from || !to) continue;
@@ -120,6 +120,57 @@ function movedTo(dep, root) {
       if (to.endsWith(rest)) return to.slice(0, to.length - rest.length);
       return path.posix.dirname(to);
     }
+  }
+  return movedWithoutCommit(dep, root);
+}
+
+// A move that is not committed yet leaves no rename in git's history. The new place is
+// then looked for among the files that are new or changed in the working tree:
+//   - a staged rename (`git mv`) says it outright;
+//   - a file with the same content as the old file's last committed version;
+//   - failing that, the only new or changed file with the same name.
+// For a folder, the first of its files that can be found this way gives the new folder.
+// A file of that name that was always there is not a new place.
+function movedWithoutCommit(dep, root) {
+  const status = git(root, ['status', '--porcelain', '-z', '--untracked-files=all'], { raw: true });
+  if (status === null) return null;
+  // Paths in the status are counted from the top of the repository.
+  const prefix = git(root, ['rev-parse', '--show-prefix']) || '';
+  const here = (file) => (file.startsWith(prefix) ? file.slice(prefix.length) : null);
+  const fresh = [];
+  const entries = status.split('\0');
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i].length < 4) continue;
+    const code = entries[i].slice(0, 2);
+    const file = here(entries[i].slice(3));
+    if (code[0] === 'R' || code[0] === 'C') {
+      const from = here(entries[++i] || '');
+      if (file && from === dep) return file;
+      if (file && from && from.startsWith(`${dep}/`) && file.endsWith(from.slice(dep.length))) return file.slice(0, file.length - (from.length - dep.length));
+    }
+    if (file && !code.includes('D') && !file.startsWith('.claude/')) fresh.push(file);
+  }
+  if (!fresh.length) return null;
+
+  const whereFileWent = (old) => {
+    const before = git(root, ['show', `HEAD:./${old}`], { raw: true });
+    if (before !== null) {
+      const same = fresh.slice(0, 2000).find((file) => {
+        try { return fs.statSync(path.join(root, file)).size === Buffer.byteLength(before) && fs.readFileSync(path.join(root, file), 'utf8') === before; } catch { return false; }
+      });
+      if (same) return same;
+    }
+    const named = fresh.filter((file) => path.posix.basename(file) === path.posix.basename(old) && file !== old);
+    return named.length === 1 ? named[0] : null;
+  };
+
+  // A folder: where one of its files went tells where the folder went.
+  const inside = (git(root, ['ls-tree', '-r', '--name-only', 'HEAD', '--', `${dep}/`]) || '').split('\n').filter(Boolean);
+  if (!inside.length) return whereFileWent(dep);
+  for (const old of inside.slice(0, 5)) {
+    const now = whereFileWent(old);
+    const rest = old.slice(dep.length);
+    if (now && now.endsWith(rest) && now.length > rest.length) return now.slice(0, now.length - rest.length);
   }
   return null;
 }

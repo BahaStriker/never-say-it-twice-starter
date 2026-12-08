@@ -413,3 +413,10 @@ Changes made in the review round (each with a test that failed first):
     not merged. For a branch that was deleted, a commit whose subject names it and says
     "squash" or "merge", or ends in a pull request number, counts too, next to merge
     commits and the reflog. Without git, or with a missing ref, the answer is "not merged".
+54. **A move that is not committed is found in the working tree.** When git's history has
+    no rename for a missing path, the new place is looked for among the files that are new
+    or changed (`git status`): a staged rename says it outright; otherwise a file with
+    the same content as the old file's last committed version; failing that, the only new
+    or changed file of the same name. For a folder, the first of its files that is found
+    this way gives the new folder. A file of that name that was always there is not a new
+    place, and two candidates are none. It is reported as "moved to X", like a rename.

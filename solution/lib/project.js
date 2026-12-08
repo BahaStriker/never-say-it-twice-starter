@@ -9,9 +9,12 @@ const { execFileSync } = require('child_process');
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 
 // Runs git in the project. Returns its output, or null when git fails or takes too long.
-function git(root, args) {
+// Runs git in a folder. Returns what it printed (trimmed, unless `raw`), or null when git
+// is missing, the folder is not a repository, or the command failed.
+function git(root, args, { raw = false } = {}) {
   try {
-    return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 }).trim();
+    const out = execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 });
+    return raw ? out : out.trim();
   } catch {
     return null;
   }
