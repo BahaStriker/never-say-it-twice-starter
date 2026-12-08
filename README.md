@@ -257,10 +257,13 @@ uses a network module.
   where it stood), job 3 (the rule stayed out of an unrelated request and came up for its
   folder), job 5 (a new rule replaced the `AGENTS.md` line it outdated, one line changed)
   and job 6 (a ban said in passing: stopped on the first break, blocked on the second;
-  and `uv pip install`, forbidden in that project's own file, was stopped). Job 4 was not
-  run there: its tests need the project's dependencies installed, and I did not download
-  and run a third party's code for it. Job 4 is shown on the Python and make fixtures
-  instead. That try found ten faults, all fixed and covered by tests.
+  and `uv pip install`, forbidden in that project's own file, was stopped). Job 4 was run
+  there too once the person had agreed to installing the repo's dependencies: `pytest
+  tests/shared/test_exceptions.py -q` failed (command not found), `uv run --frozen pytest
+  ...` worked, and the hook itself kept "Use `uv run --frozen pytest`, not `pytest`."; the
+  next session's first test command was the working one, and nothing was added to the
+  repo's instruction files, because its `AGENTS.md` already says how tests are run. That
+  try found fourteen faults in all, fixed and covered by tests.
 - **Session start on a long file.** Run twice on a 135-line `CLAUDE.md` in a repo with 301
   commits: only the two plain bans among its lines would stop a tool call, the file was
   byte-identical afterwards, and the first start took 0.2 s.
