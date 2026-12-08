@@ -28,7 +28,7 @@ and no dependencies. A test reads the plugin's source and fails if it uses a net
    date arrives, a file appears or goes, or a tag exists; that is checked against the
    project before the rule is used. When the code a rule names is renamed, git's rename is
    followed; when it is gone, the rule is flagged, not enforced.
-5. **Measured, not claimed.** 193 fast tests; 36 labelled sentences for what is and is not
+5. **Measured, not claimed.** 197 fast tests; 36 labelled sentences for what is and is not
    a rule; a public Python repo on which all six jobs were shown and fourteen faults were
    found and fixed. The misses are written down too: [docs/evidence.md](docs/evidence.md).
 6. **The rules hold outside Claude.** `precedent check` holds what is staged against the
@@ -183,12 +183,14 @@ alone, because removing `PORT=3000` or `production` would damage ordinary rules.
 
 | What | Result |
 |---|---|
-| Fast tests (`tests/run`), no model calls | 193 pass |
+| Fast tests (`tests/run`), no model calls | 197 pass |
 | Seven real-session scenarios, three tries in a row, `sonnet` (`claude-sonnet-5-5`), commit `04511fd` | 21 of 21 pass |
 | The same on Claude Code's default model at the time (`claude-fable-5-2`) | 21 of 21 pass |
+| The same seven scenarios once more on the final code, commit `f0d7e78` (`sonnet`) | 7 of 7 pass |
 | 24 sentences that should be kept, each said in passing in a real session (at commit `2e21d53`) | 24 of 24 kept |
 | 12 sentences that must not become a rule (same run) | 0 of 12 became one |
 | Two blind rounds: 40 prompts each, written by a fresh subagent that had not seen the plugin's code or wording lists; scored offline | As first met: rules written down or shown 20 of 20 and 20 of 20; one-offs wrongly written down 3 and 1 of 15; secrets kept 1 and 1 of 5. Now: 0 and 0 |
+| Three situations with the plugin and without it (`sonnet`, one run each, commit `f0d7e78`) | with: 3/3, without: 1/3 |
 | A public Python repo, `modelcontextprotocol/python-sdk` | all six jobs shown; 14 faults found there, fixed and tested |
 | 100 rules in one project | `CLAUDE.md` gets 12 lines and one for the rest; all 100 still enforced |
 

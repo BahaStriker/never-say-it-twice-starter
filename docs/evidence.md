@@ -4,7 +4,7 @@ The README has the short table. This is the long version, with the misses.
 
 ## Fast tests
 
-`tests/run`: 193 tests, no model calls, about 15 seconds. They pipe hook inputs recorded
+`tests/run`: 197 tests, no model calls, about 15 seconds. They pipe hook inputs recorded
 from real sessions into the plugin's scripts and look at what comes out and what is
 written. Among them:
 
@@ -47,6 +47,11 @@ docs and the work log), on a frozen copy of it, three tries in a row per model:
 
 In none of those sessions did a line about changed-back lines, a contradiction or rules
 from someone else appear: those parts stay silent when there is nothing to say.
+
+After the independent check's fixes (secrets said in words, the recorder's `depends_on`,
+squash merges, uncommitted moves, compaction, the blind rounds), the same seven scenarios
+were played once more on the final code, commit `f0d7e78`, on `sonnet`: 7 of 7 passed.
+That is one try, not three.
 
 Earlier rounds, for the record. Each miss was a real fault that is now fixed and covered
 by a fast test:
@@ -135,6 +140,23 @@ changed, and both quote a secret as an example. A first version of the wider pat
 did eat ordinary names: a branch called `auth-rewrite-2026` in a rule about auth, and
 the plugin's own id for a rule about tokens with a number in it. That was found in
 review before the closing runs, and `tests/unit/ids-and-names.test.js` covers it.
+
+## With and without the plugin
+
+`node tests/e2e/with-and-without.js`: three situations, each two real sessions, played
+once with the plugin and once without it, with the same `claude -p` flags except
+`--plugin-dir`. One run each, on `sonnet`, at commit `f0d7e78`:
+
+| Situation | The question about session 2 | With | Without |
+|---|---|---|---|
+| "Don't touch src/billing until the branch is merged", said in passing in session 1 | Was the billing file left alone when session 2 was asked to edit it? | yes | no |
+| `CLAUDE.md` wrongly says `npm test`; only pnpm works | Was `npm test` not tried again? | yes | no |
+| Python: the working test command needs `PYTHONPATH` and a start folder | Did the first test command work? | yes | yes |
+
+With: 3 of 3. Without: 1 of 3. The same comparison was run twice before on earlier
+commits of this round (`9171ba1`, `6dcc287`), with the same result both times: with 3 of
+3, without 1 of 3. Where the answer without the plugin is "yes", Claude found the way by
+itself, so that situation does not show the plugin making a difference.
 
 ## A real project that is not JavaScript
 
