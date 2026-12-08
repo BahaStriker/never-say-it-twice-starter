@@ -111,8 +111,11 @@ whole list.
   password, token, key or code, a word that mixes letters and digits the way a generated
   token does (`mm_tok_4h7k2p`) is removed, and so is a three-part phrase with a digit
   that stands right after such a word. Names are left alone: `auth-rewrite-2026`,
-  `loginV2Handler`, `token-service-v2`, `HMAC-SHA256`. On 1,473 lines of ordinary text
-  the scrubber changed two, both of which quote a secret as an example.
+  `loginV2Handler`, `token-service-v2`, `HMAC-SHA256`, and a class name that ends in a
+  word code uses (`Lock2Manager`, `Stripe2Verifier`). A CamelCase name with a number
+  that ends in any other word is removed in such a sentence (`Apdex2Score`), because a
+  password looks the same (`Velvet77Moon`). On some 1,800 lines of ordinary text the
+  scrubber changed 13, all of which describe or quote a secret as an example.
 - **A value of fewer than four characters from `.env`** is removed only where it stands
   alone, so that a PIN of `12` does not take the month out of every date.
 - **An end said in words is turned into a date by simple arithmetic**: "for the next two

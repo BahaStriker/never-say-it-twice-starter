@@ -193,10 +193,15 @@ What is still kept, and why it is left:
   Polish word), and a 14-character hex value, which is as long as a commit id.
 - Damaged in set 5: a full 40-character commit id, which goes like any long hex run.
 
-To check that the secret patterns do not eat ordinary text, 1,829 lines without real
-secrets (the wording lists, the first two blind rounds' prompts, a real project's
+To check that the secret patterns do not eat ordinary text, some 1,800 lines without
+real secrets (the wording lists, the first two blind rounds' prompts, a real project's
 `AGENTS.md`, this repo's README, notes and docs) were run through the final scrubber:
-eleven lines changed, and all eleven describe or quote a secret as an example.
+13 lines changed, and all 13 describe or quote a secret as an example (they are lines
+of these very docs and notes). A review before the closing run then tried 57 ordinary
+rules about auth code, written to trip it ("a typed Uint8Array", "the primary key in
+users_v2", "Use RS256 for signing tokens"): 21 lost a name. That was fixed by kind
+(`tests/unit/secret-by-shape.test.js`), and 2 of the 57 still change: an example value
+after `?token=`, and a CamelCase name with a number after "we keyed in". See docs/limits.md.
 
 Earlier, at the time of the first two blind rounds: 1,473 lines without
 real secrets (the wording lists, both blind rounds' other prompts, a real project's

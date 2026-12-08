@@ -28,7 +28,7 @@ and no dependencies. A test reads the plugin's source and fails if it uses a net
    date arrives, a file appears or goes, or a tag exists; that is checked against the
    project before the rule is used. When the code a rule names is renamed, git's rename is
    followed; when it is gone, the rule is flagged, not enforced.
-5. **Measured, not claimed.** 240 fast tests; 36 labelled sentences for what is and is not
+5. **Measured, not claimed.** 244 fast tests; 36 labelled sentences for what is and is not
    a rule; a public Python repo on which all six jobs were shown and fourteen faults were
    found and fixed. The misses are written down too: [docs/evidence.md](docs/evidence.md).
 6. **The rules hold outside Claude.** `precedent check` holds what is staged against the
@@ -186,7 +186,7 @@ and a short value in `.env` under a name that does not look like a secret, such 
 
 | What | Result |
 |---|---|
-| Fast tests (`tests/run`), no model calls | 240 pass |
+| Fast tests (`tests/run`), no model calls | 244 pass |
 | Seven real-session scenarios, three tries in a row, `sonnet` (`claude-sonnet-5-5`), commit `04511fd` | 21 of 21 pass |
 | The same on Claude Code's default model at the time (`claude-fable-5-2`) | 21 of 21 pass |
 | The same seven scenarios once more on the final code, commit `f0d7e78` (`sonnet`) | 7 of 7 pass |

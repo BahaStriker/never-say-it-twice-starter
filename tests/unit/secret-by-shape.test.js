@@ -55,3 +55,56 @@ test('a code in groups of mixed case goes; names with a number in groups stay', 
   for (const text of ['Images are Java17-Node18-Ruby3 for now.', 'Use Sprint-12-Review-2026 as the tag.', 'See Phase-2-Step-3-Part-4 of the plan.'])
     assert.strictEqual(clean(text), text);
 });
+
+// Found in review after the fourth round: "typed", "entered", "key in", "dial" and
+// "unlocked" are everyday words in programming. They count only where a person did the
+// typing ("I typed ...", "you punch in ...", "Typed ... at the prompt"), and "unlocks"
+// only with what it unlocks with.
+test('everyday uses of typed, entered, key in, dial and unlocked change nothing', () => {
+  for (const text of [
+    'Always pass a typed Uint8Array to the encoder.',
+    'The strongly typed client wraps Http2Session and OrderSync3Api.',
+    'Statically typed OrderSync3Api replaces the untyped client.',
+    'The primary key in users_v2 is the account id.',
+    'Never log the cache key in AuthService2.',
+    'The foreign keys in orders_2024 point at users_v2.',
+    'Values entered by the user go through Sanitizer2Core first.',
+    'Dial retries down to 3 in RetryPolicy2Config.',
+    'The user is unlocked after 15min in AccountLock2Job.',
+    'Store the API token as a Uint8Array, never as a Float64Array or an Int32Array.',
+    'The password field uses I18nProvider and A11yChecker labels.',
+  ]) assert.strictEqual(clean(text), text);
+});
+
+test('what a person typed still goes', () => {
+  const said = {
+    [`what I typed at the console on the build box was ${join('Juniper', '_Crate', '40')} and it took it`]: 'what I typed at the console on the build box was [removed] and it took it',
+    [`Entered ${join('heron4', '-fern', '-ladle')} on the lab laptop and it opened right away`]: 'Entered [removed] on the lab laptop and it opened right away',
+    [`we just keyed in ${join('R7T', '2K9')} and the gate opened`]: 'we just keyed in [removed] and the gate opened',
+    [`the safe unlocks with ${join('Fennel', '-Anchor-', '52')} since the move`]: 'the safe unlocks with [removed] since the move',
+  };
+  for (const [text, expected] of Object.entries(said)) assert.strictEqual(clean(text), expected, text);
+});
+
+// Rules about auth code name classes, algorithms and key patterns. None of them is a value.
+test('class names, algorithms and key patterns in a sentence about a secret stay', () => {
+  for (const text of [
+    'The login flow uses OrderSync3Api and SessionStore2.',
+    'The token bucket holds 100 tokens and refills at 10/s in Bucket4jLimiter.',
+    'Password must be at least 12 characters with one digit (see PasswordPolicy2024).',
+    'Unlock the mutex with unlockWithTimeout(500) in Lock2Manager.',
+    'Never log the token in Billing3Client or Ledger2Service.',
+    'Use RS256 for signing tokens, not HS256.',
+    'Use Argon2id for password hashing and HS512 for token signing.',
+    'The session key in Redis is sess:{userId}:{deviceId} with a TTL of 86400.',
+    'The cache key is user:<id>:profile:v2 and expires after 600 seconds.',
+    'Use Ed25519 keys for deploy; RSA2048 is no longer accepted.',
+    'The webhook secret is checked in Stripe2Verifier before Order5Saga runs.',
+    'The token for the demo is read from Demo2Fixture, never typed by hand.',
+  ]) assert.strictEqual(clean(text), text);
+});
+
+test('a password shaped like two words and a number still goes in a sentence about one', () => {
+  assert.strictEqual(clean(`log in to staging with ${join('Velvet', '77', 'Moon')} for now`), 'log in to staging with [removed] for now');
+  assert.strictEqual(clean(`use ${join('Maple', '9', 'Canoe')} as the admin password`), 'use [removed] as the admin password');
+});

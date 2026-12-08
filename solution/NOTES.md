@@ -561,3 +561,13 @@ Changes made in the review round (each with a test that failed first):
     rule for the scrubber says to keep all-lowercase identifiers. The one way to catch
     it would be to remove such a word unless the project's files or branches contain
     its parts. That is not built: it would be a new mechanism, and theirs to decide.
+69. **Everyday words are not triggers** (found in review after note 67, before the closing
+    run). "Typed", "entered", "key in", "dial" and "unlocked" are ordinary in programming:
+    "a typed Uint8Array", "the primary key in users_v2", "values entered by the user".
+    They count only where a person did it ("I typed", "you punch in", or the verb at the
+    start of the sentence or clause), and "unlocks" only with what it unlocks with. In a
+    sentence about a secret, three kinds of names are no longer taken for values: a class
+    name that ends in a word code uses (`Lock2Manager`, `Stripe2Verifier`; not "Login",
+    "Admin" or "Test", which end passwords), the name of an algorithm after "use ... for"
+    (`RS256`, `Ed25519`), and a key pattern with placeholders (`sess:{userId}:{deviceId}`).
+    A password of two words and a number (`Velvet77Moon`) still goes.

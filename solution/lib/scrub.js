@@ -50,7 +50,7 @@ const SHAPES = [
 // the password: never share it" stay as they are. After "=" anything is a value.
 const SECRET_WORD = '(?:pass(?:word|wd|phrase|code)s?|pin(?:\\s?code)?|tokens?|api[ -]?keys?|keys?|secrets?|credentials?|creds|pw|pwd|dsn|auth|otp|(?:recovery|backup|access|security|verification|one[- ]time|unlock|door|entry|gate|alarm)\\s+codes?)';
 // "key rotation", "token lifetime", "auth middleware": about the thing, not its value.
-const NOT_A_VALUE_NEXT = '(?!\\s+(?:algorithm|rotation|type|format|length|size|name|prefix|file|path|policy|store|manager|vault|field|column|header|middleware|flow|scheme|provider|server|service|endpoint|url|expiry|lifetime|ttl)\\b)';
+const NOT_A_VALUE_NEXT = '(?!\\s+(?:algorithm|rotation|type|format|length|size|name|prefix|file|path|policy|store|manager|vault|field|column|header|middleware|flow|scheme|provider|server|service|endpoint|url|expiry|lifetime|ttl|hashing|signing|validation|verification|generation|encryption|handling|storage|refresh|exchange|bucket|pattern|template)\\b)';
 const A_VALUE = '(`[^`\\n]+`|"[^"\\n]+"|\'[^\'\\n]+\'|[^\\s,;"\'`]+)';
 const SAID_AFTER = new RegExp(`\\b(${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}(?:\\s+(?:for|of|to|on|in)\\s+(?:[\\w.-]+\\s+){0,3}?[\\w.-]+)?(?:\\s+(?:there|here|now|currently|still|today))?\\s*,?\\s*)((?:(?:it\\s+|that\\s+)?(?:is|was)\\s+|it'?s\\s+|=\\s*|:\\s*))${A_VALUE}( +[a-z]+)?`, 'gi');
 const SAID_BEFORE = new RegExp(`(^|[\\s"'\`(])([^\\s,;"'\`]+)(\\s+as\\s+(?:(?:the|our|a|my)\\s+)?(?:[\\w-]+\\s+){0,2}${SECRET_WORD}\\b${NOT_A_VALUE_NEXT})`, 'gi');
@@ -90,15 +90,16 @@ function looksMadeUp(word) {
 }
 // A sentence is about a secret when it speaks of one of the words above, or of logging in,
 // signing in, a "pass" (the noun: "the wifi pass", "pass for the lab"), a webhook or a
-// connection string; when it says that something gets someone in or unlocks ("Tulip%Barge31
-// gets you into the dashboard"); or when it names an authentication header (X-Partner-Sig).
+// connection string; when it says that something gets someone in or what a thing unlocks
+// with ("Tulip%Barge31 gets you into the dashboard", "the safe unlocks with ..."); or when
+// it names an authentication header (X-Partner-Sig).
 // In such a sentence every word that looks like a value goes, wherever it stands: "never
 // log in to staging as admin with Orchid-Lamp-404 from scripts".
 const ABOUT_A_SECRET = new RegExp([
   `\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`,
   '\\b(?:logins?|log(?:ged|ging|s)?[ -]?in(?:to)?|sign(?:ed|ing|s)?[ -]?in(?:to)?|signin|webhooks?|conn(?:ection)? strings?)\\b',
   '\\b(?:the|a|my|our|your|wifi|wi-fi|admin|root|db|database|staging|prod|production|guest|lab)\\s+pass\\b|\\bpass\\s+(?:for|is|was)\\b|\\bpass\\s*[:=]',
-  '\\b(?:gets?|got|lets?)\\s+(?:you|me|us|them|him|her|anyone|people|everyone)\\s+in(?:to|side)?\\b|\\bunlock(?:s|ed|ing)?\\b',
+  '\\b(?:gets?|got|lets?)\\s+(?:you|me|us|them|him|her|anyone|people|everyone)\\s+in(?:to|side)?\\b|\\bunlock(?:s|ed|ing)?\\s+(?:\\w+\\s+){0,2}?(?:with|using|via)\\b',
   '\\bX-[\\w-]*(?:Key|Token|Secret|Auth|Sig|Signature)\\b',
 ].join('|'), 'i');
 
@@ -117,14 +118,33 @@ const ABOUT_A_SECRET_ELSEWHERE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SECRET_WORD
 const TO_PIN = /(^|[,;:]\s*|\b(?:we|you|i|to|and|then|please|always|never|should|must|can|will|let's|lets|not|also|just)\s+)pin(?=\s+(?!is\b|was\b|code\b|number\b)[\w@.\/-]+)/gi;
 const aboutASecret = (sentence) => ABOUT_A_SECRET.test(sentence.replace(TO_PIN, '$1fix')) || ABOUT_A_SECRET_ELSEWHERE.test(sentence);
 
-// Names that take a number: Node18, Http2Server, OAuth2, Release-2026, sha256.
+// Names that take a number: Node18, Http2Server, OAuth2, Release-2026, sha256, Uint8Array, I18nProvider.
 const TAKES_A_NUMBER = new Set(['sha', 'md', 'utf', 'iso', 'rfc', 'aes', 'rsa', 'hs', 'rs', 'es', 'ed', 'auth', 'oauth', 'http', 'https', 'ipv', 'base',
   'argon', 'bcrypt', 'scrypt', 'pbkdf', 'node', 'python', 'py', 'java', 'jdk', 'jre', 'php', 'ruby', 'go', 'ios', 'android', 'chrome', 'firefox',
   'safari', 'windows', 'win', 'ubuntu', 'debian', 'macos', 'html', 'css', 'mp', 'web', 'net', 'sql', 'tls', 'ssl', 'ssh', 'api', 'app', 'gen',
   'rev', 'ver', 'version', 'build', 'step', 'phase', 'test', 'case', 'page', 'line', 'port', 'issue', 'ticket', 'pr', 'task', 'sprint',
   'release', 'chapter', 'section', 'figure', 'table', 'level', 'tier', 'type', 'mode', 'plan', 'option', 'round', 'day', 'week', 'month',
-  'year', 'quarter', 'q', 'h', 's', 'ec', 'k', 'x', 'v', 'log', 'neo', 'route', 'react', 'vue', 'angular', 'dotnet', 'core', 'gpt', 'model']);
-const isAName = (piece) => { const m = piece.match(/^([A-Za-z]+)\d{1,4}[a-z]{0,2}$/); return Boolean(m) && TAKES_A_NUMBER.has(m[1].toLowerCase()); };
+  'year', 'quarter', 'q', 'h', 's', 'ec', 'k', 'x', 'v', 'log', 'neo', 'route', 'react', 'vue', 'angular', 'dotnet', 'core', 'gpt', 'model',
+  'curve', 'secp', 'int', 'uint', 'bigint', 'float', 'bit', 'byte', 'vec', 'vector', 'mat', 'matrix', 'point', 'rgb', 'a', 'b', 'c', 'd', 'e', 'i', 'l', 'm', 'p', 't', 'u', 'w']);
+const isAName = (piece) => { const m = piece.match(/^([A-Za-z]+)\d{1,5}[a-z]{0,2}$/); return Boolean(m) && TAKES_A_NUMBER.has(m[1].toLowerCase()); };
+
+// A class name ends in a word that code uses: OrderSync3Api, Bucket4jLimiter, Lock2Manager,
+// PasswordPolicy2024. (Not "Login", "Admin", "Test" or "Pass": people end passwords in those.)
+const CODE_WORDS = new Set(['api', 'manager', 'limiter', 'policy', 'handler', 'service', 'client', 'controller', 'guard', 'provider', 'factory',
+  'repository', 'repo', 'config', 'job', 'worker', 'middleware', 'router', 'schema', 'dto', 'request', 'response', 'listener', 'adapter',
+  'builder', 'parser', 'validator', 'exception', 'error', 'impl', 'interface', 'module', 'plugin', 'component', 'screen', 'form', 'helper',
+  'utils', 'util', 'store', 'array', 'buffer', 'stream', 'logger', 'hook', 'context', 'reducer', 'sheet', 'spec', 'model', 'entity', 'mapper',
+  'resolver', 'serializer', 'migration', 'seeder', 'command', 'query', 'event', 'queue', 'cache', 'engine', 'runner', 'driver', 'wrapper',
+  'proxy', 'gateway', 'fixture', 'verifier', 'saga', 'server', 'session', 'scheduler', 'dispatcher', 'executor', 'processor', 'generator',
+  'iterator', 'observer', 'subscriber', 'publisher', 'consumer', 'producer', 'monitor', 'tracker', 'checker', 'loader', 'renderer',
+  'formatter', 'converter', 'encoder', 'decoder', 'transformer', 'connector', 'connection', 'registry', 'container', 'interceptor',
+  'strategy', 'decorator', 'facade', 'exporter', 'importer', 'notifier', 'mailer', 'sender', 'receiver', 'signer', 'hasher', 'tokenizer',
+  'authenticator', 'authorizer', 'backend', 'frontend', 'endpoint', 'widget', 'dialog', 'modal', 'payload', 'webhook', 'cron', 'daemon']);
+function isAClassName(word) {
+  if (!/^[A-Za-z][A-Za-z0-9]*$/.test(word)) return false;
+  const pieces = word.split(/(?<=[a-z0-9])(?=[A-Z])/);
+  return pieces.length >= 2 && CODE_WORDS.has(pieces[pieces.length - 1].replace(/\d+$/, '').toLowerCase());
+}
 
 // Does a word look like a value someone chose or copied, rather than a name?
 //   - it is six characters or more;
@@ -134,7 +154,7 @@ const isAName = (piece) => { const m = piece.match(/^([A-Za-z]+)\d{1,4}[a-z]{0,2
 //     a generated token (see looksMadeUp);
 //   - joined words need two words before their number (Orchid-Lamp-404, not Release-2026);
 //   - in a CamelCase word the digits must not belong to a name (Velvet77Moon, not
-//     loginV2Handler or Http2Server).
+//     loginV2Handler or Http2Server), and the word must not end like a class (Lock2Manager).
 function looksLikeASecretValue(word) {
   if (word.length < 6) return false;
   // A symbol with letters or digits on both sides of it: not the "=" that ends `API_KEY=`.
@@ -142,6 +162,7 @@ function looksLikeASecretValue(word) {
   if (!/[A-Za-z]/.test(word) || !/\d/.test(word)) return false;
   if (looksMadeUp(word)) return true;
   if (/^[a-z0-9_-]+$/.test(word) || /^[A-Z0-9_-]+$/.test(word)) return false;
+  if (isAClassName(word)) return false;
   // One digit, at the very end: RateLimiter2, SessionStore2. A class with a number, not a value.
   if (/^[A-Za-z_-]+\d$/.test(word)) return false;
   const parts = word.split(/[-_]+/);
@@ -180,20 +201,30 @@ function valuesInSentencesAboutASecret(text, known) {
 }
 
 // What someone typed, entered, dialled or pasted is often a secret, whatever the sentence
-// is about: "typed Harbor9Maple+ at the sudo prompt", "what I entered at the console was
-// Juniper_Crate40". Two things go:
+// is about: "I typed Harbor9Maple+ at the sudo prompt", "what I entered at the console was
+// Juniper_Crate40", "you punch in 4R8T2W". Two things go:
 //   - the word right after the verb, when it has a letter and a digit in it and is not a
 //     name that takes a number or a commit: also one written all in lower case or all in
 //     capitals ("entered heron4-fern-ladle", "marca C4T9R2");
-//   - any word that looks like a value, anywhere in a sentence that says typed, entered,
-//     keyed in, punched in or dialled.
-// "I typed npm run build" and "she entered 5000 in the amount field" stay as they are.
-const TYPED = '(?:typed|entered|pasted|key(?:ed|s)? in|punch(?:ed|es)? in|dial(?:l?ed|s)?)';
+//   - any word that looks like a value, anywhere in a sentence in which a person typed,
+//     entered, keyed in, punched in or dialled something.
+// These are everyday words in programming too, so they count only where someone did it: a
+// person before the verb ("I typed", "we just keyed in", "you punch in"), or the verb at
+// the start of the sentence or the clause ("Typed ... at the prompt", "..., typed ...").
+// "A typed Uint8Array", "values entered by the user", "the primary key in users_v2" and
+// "dial retries down" are not that. Neither is "I typed npm run build".
+const SOMEONE = '(?:I|we|you|he|she|they|someone|somebody|nobody|everyone)';
+const DID_TYPE = '(?:typed|entered|keyed in|punched in|dial(?:l)?ed)';
+const DOES_TYPE = '(?:punch(?:es)? in|keys? in|dials?)';
+const A_FEW_WORDS = '(?:(?:just|then|always|also|still|have|had|simply)\\s+){0,2}';
+const A_PERSON_TYPED = `\\b${SOMEONE}\\s+${A_FEW_WORDS}(?:${DID_TYPE}|${DOES_TYPE})`;
+const A_PERSON_PASTED = `\\b${SOMEONE}\\s+${A_FEW_WORDS}pasted`;
+const TYPED_AT_THE_START = `(?:^|[,;:]\\s|\\band\\s|\\bthen\\s)\\s*(?:${DID_TYPE}|pasted)(?!\\s+by\\b)`;
 const TYPED_ELSEWHERE = ['marca', 'marqué', 'teclea', 'tecleé', 'tapez', 'saisis', 'tippe', 'getippt', 'eingegeben', 'digita', 'digitato',
   'inserisci', 'digite', 'digitei', 'wpisz', 'wpisałem', 'toets', 'getypt'];
 const A_WORD = '([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\\/|\\.[A-Za-z0-9])';
-const RIGHT_AFTER_TYPED = new RegExp(`(?<![\\p{L}\\p{N}])((?:${TYPED}|${TYPED_ELSEWHERE.join('|')})\\s+)${A_WORD}`, 'giu');
-const SAYS_TYPED = /\b(?:typed|entered|key(?:ed|s)? in|punch(?:ed|es)? in|dial(?:l?ed|s)?)\b/i;
+const RIGHT_AFTER_TYPED = new RegExp(`((?:${A_PERSON_TYPED}|${A_PERSON_PASTED}|${TYPED_AT_THE_START}|(?<![\\p{L}\\p{N}])(?:${TYPED_ELSEWHERE.join('|')}))\\s+)${A_WORD}`, 'giu');
+const SAYS_TYPED = new RegExp(A_PERSON_TYPED, 'i');
 const typedRightAfter = (word) => looksLikeASecretValue(word)
   || (/[A-Za-z]/.test(word) && /\d/.test(word) && !isAName(word) && !A_SHORT_HASH.test(word) && !/^v?\d+(?:[._-]\d+)*$/i.test(word));
 
@@ -233,7 +264,8 @@ function saidInWords(text, known) {
     const inner = quote ? value.slice(1, -1) : value;
     if (inner.includes(MARK)) return all;
     // A reference to a variable or a placeholder is not a value: $DB_PASSWORD, ${TOKEN}, <your key>.
-    if (/^[$<{]/.test(inner)) return all;
+    // Neither is a pattern with placeholders in it: sess:{userId}:{deviceId}, user:<id>:profile.
+    if (/^[$<{]/.test(inner) || /\{[\w.]+\}|<[\w.]+>|%[sd]\b/.test(inner)) return all;
     const after = next || '';
     if (quote) return `${lead}${link}${quote}${MARK}${quote}${after}`;
     if (link.trim() === '=') return `${lead}${link}${MARK}${after}`;
@@ -255,7 +287,13 @@ function saidInWords(text, known) {
     const word = found.slice(0, found.length - tail.length);
     return !word.includes(MARK) && (aPhraseWithADigit(word) || looksMadeUp(word)) ? `${lead}${MARK}${tail}` : all;
   });
-  out = out.replace(SAID_TYPED, (all, verb, value, rest) => (looksLikeAValue(value) && !value.includes(MARK) && !value.includes('/') ? `${verb}${MARK}${rest}` : all));
+  // "use RS256 for signing tokens", "use Argon2id for password hashing": the name of an
+  // algorithm, or secrets in the plural after "for", say how it is done, not what the secret is.
+  out = out.replace(SAID_TYPED, (all, verb, value, rest) => {
+    if (!looksLikeAValue(value) || value.includes(MARK) || value.includes('/')) return all;
+    if (isAName(value) || isAClassName(value) || /^\s+for\s+(?!(?:the|my|our|a|its)\b).*(?:tokens|keys|passwords|secrets|codes)$/i.test(rest)) return all;
+    return `${verb}${MARK}${rest}`;
+  });
   out = out.replace(A_PAIR, (all, lead, user, between, pass) => {
     const tail = (pass.match(/[.!?)]+$/) || [''])[0];
     const value = pass.slice(0, pass.length - tail.length);
