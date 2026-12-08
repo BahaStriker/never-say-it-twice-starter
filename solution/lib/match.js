@@ -8,6 +8,7 @@
 const path = require('path');
 const glob = require('./glob');
 const lessons = require('./lessons');
+const { TASKS } = require('./detect');
 const { relative } = require('./project');
 const { bansChanging } = require('./detect');
 
@@ -83,10 +84,12 @@ function touches(rec, input, root) {
       // A lesson from a failed command about how a task runs here ("run the tests with X"):
       // its pattern names the ways that are known to fail. Those are against it; X itself
       // never is; and any other command for that task is the moment to bring it up.
-      if (task && rec.kind === 'lesson' && rec.said_by === 'observed-failure' && lessons.recommended(rec)) {
+      // (When its pattern is only the task's own, it knows no failing ways: a reminder then.)
+      const taskPattern = task && TASKS[task.slice(5)] ? TASKS[task.slice(5)].command : null;
+      if (task && rec.kind === 'lesson' && rec.said_by === 'observed-failure') {
+        if (trigger.command_regex !== taskPattern && test(trigger.command_regex, command)) return 'breaks';
         if (lessons.follows(rec, command)) return null;
-        if (test(trigger.command_regex, command)) return 'breaks';
-        return lessons.taskOf(command) === task.slice(5) ? 'moment' : null;
+        return lessons.taskOf(command) === task.slice(5) || (taskPattern && test(taskPattern, command)) ? 'moment' : null;
       }
       if (!test(trigger.command_regex, command)) return null;
       // A pattern that stands for a task ("when running tests, ...") only says when the

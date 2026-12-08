@@ -164,6 +164,10 @@ function firstErrorLine(error) {
   return (lines.find((l) => /err|not found|no such|cannot|can't|failed|unknown|missing|denied|invalid/i.test(l)) || lines[0] || 'no output').slice(0, 160);
 }
 
+// How a command pattern ends: at the end of the line, a space, or where the shell starts
+// something else (`cmd; next`, `cmd|tail`, `(cmd)`).
+const END = '($|[\\s;&|)])';
+
 // A regex that recognises the failed command when it is tried again, with or without more arguments.
 function commandRegex(command) {
   // The program and what it was asked to do: up to four words, stopping at the first option
@@ -175,13 +179,13 @@ function commandRegex(command) {
     if (words.length >= 4 || (word.startsWith('-') && words.filter((w) => !w.startsWith('-')).length >= 2)) break;
     words.push(word);
   }
-  return `(^|[;&|]\\s*)${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}(\\s|$)`;
+  return `(^|[;&|]\\s*)${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')}${END}`;
 }
 
 // A regex that recognises exactly this command (more arguments may follow).
 function exactRegex(command) {
   const words = tidy(command).replace(/^(\w+=\S*\s+)+/, '').split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  return `(^|[;&|]\\s*)${words.join('\\s+')}(\\s|$)`;
+  return `(^|[;&|]\\s*)${words.join('\\s+')}${END}`;
 }
 
 function isRoutine(command) {
@@ -286,8 +290,13 @@ function addedTo(failed, worked) {
 // running the tests, not to everything.
 const TASK_OF = { test: 'tests', migrate: 'migrations', build: 'build', lint: 'lint', install: 'install', run: 'start' };
 const taskOf = (command) => TASK_OF[familyOf(command)] || null;
-// The command a lesson says to use: the first one it quotes.
-const recommended = (rec) => (String(rec.rule).match(/`([^`]+)`/) || [])[1] || '';
+// The command a lesson says to use: the first one it quotes that is not one of the ways
+// it knows to fail. (Claude may reword a lesson into "do not run `a`; run `b`".)
+function recommended(rec) {
+  const pattern = rec.trigger && rec.trigger.command_regex;
+  const fails = (command) => { try { return Boolean(pattern) && new RegExp(pattern).test(command); } catch { return false; } };
+  return [...String(rec.rule).matchAll(/`([^`]+)`/g)].map((m) => m[1]).find((command) => !fails(command)) || '';
+}
 // Is this command line the recommended command, give or take what only changes its output?
 function follows(rec, command) {
   const want = recommended(rec);
@@ -317,7 +326,7 @@ function chainLesson(family, failures, worked, taken) {
     : `\`${base}\` fails here: ${line}`;
   // Recognised by the forms that are known to fail, and by nothing else: never by the
   // command the lesson recommends, which may be a failed form with more behind it.
-  const regexFor = (form) => (new RegExp(exactRegex(form)).test(final) ? exactRegex(form).replace(/\(\\s\|\$\)$/, '\\s*($|[;&|]|\\d?>)') : exactRegex(form));
+  const regexFor = (form) => (new RegExp(exactRegex(form)).test(final) ? `${exactRegex(form).slice(0, -END.length)}\\s*($|[;&|)]|\\d?>)` : exactRegex(form));
   return {
     ...record.blank(),
     id: record.makeId(`${family} ${final}`, taken),

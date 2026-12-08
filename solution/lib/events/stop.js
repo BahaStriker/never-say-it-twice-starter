@@ -14,7 +14,7 @@ const { TAG } = require('../context');
 
 module.exports = function stop(input) {
   // What Claude wrote in this session is settled against the files as they stand now.
-  edits.settle(projectRoot(input.cwd), input.session_id);
+  edits.settle(projectRoot(input.cwd));
   const session = state.load(input.session_id);
   const open = session.failures.filter((f) => f.instead && !f.asked);
   if (!session.pending.length && !open.length) return null;

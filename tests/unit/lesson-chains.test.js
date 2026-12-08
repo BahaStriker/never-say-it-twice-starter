@@ -403,3 +403,43 @@ test('a lesson never stops the command it recommends', (t) => {
   assert.ok(denied(next.tries('npm test')));
   assert.ok(denied(next.tries('npm test 2>&1 | tail -20')));
 });
+
+// --- A lesson is enforced by what failed, not by how its rule happens to be worded ----------
+
+test('a lesson Claude rewords, or scopes again, still stops what failed and never what works', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.ran('python3 -m unittest discover -v', '', NO_TESTS);
+  s.ran('PYTHONPATH=src python3 -m unittest discover -s tests', '', ONE_TEST);
+  const { id } = lessonsIn(project)[0];
+  // Kept with a rule that quotes the failing command first.
+  const kept = runPrecedent(project, ['record', '--id', id, '--rule',
+    'Do not run `python3 -m unittest discover` on its own; run `PYTHONPATH=src python3 -m unittest discover -s tests`.']);
+  assert.strictEqual(kept.code, 0, kept.out);
+  assert.strictEqual(lessons.recommended(record.read(project, id)), 'PYTHONPATH=src python3 -m unittest discover -s tests');
+  const next = open();
+  assert.ok(denied(next.tries('python3 -m unittest discover')), 'the failing way is stopped although the rule quotes it first');
+  assert.strictEqual(next.tries('PYTHONPATH=src python3 -m unittest discover -s tests').stdout, '');
+  // Both in one line: the failing way is still in it.
+  assert.ok(denied(next.tries('python3 -m unittest discover; PYTHONPATH=src python3 -m unittest discover -s tests')));
+
+  // Scoped again by hand: what recognises the failing ways is kept, and no other test command is taken for a break.
+  const scoped = runPrecedent(project, ['record', '--id', id, '--applies-to', 'task:tests']);
+  assert.strictEqual(scoped.code, 0, scoped.out);
+  assert.ok(record.read(project, id).trigger.command_regex.includes('unittest'), 'the pattern for the failing ways survives');
+  const later = open();
+  assert.ok(denied(later.tries('python3 -m unittest discover -v')));
+  // (In a session of its own: a session that was just stopped by the lesson has read it.)
+  const again = open();
+  const other = again.tries('make test');
+  assert.ok(denied(other).startsWith('[precedent] Not run yet: a rule of this project applies here'), denied(other));
+  assert.strictEqual(again.tries('make test').stdout, '', 'shown once, not held against the command');
+
+  // A lesson recorded by hand for a task, recognised only by the task's own pattern: a reminder, never a ban.
+  const hand = runPrecedent(project, ['record', '--id', 'lint-by-hand', '--kind', 'lesson', '--said-by', 'observed-failure', '--source', 'eslint .',
+    '--rule', 'Lint with `npm run lint`.', '--why', '`eslint .` misses the config.', '--applies-to', 'task:tests']);
+  assert.strictEqual(hand.code, 0, hand.out);
+  const fresh = open();
+  const first = fresh.tries('npx vitest run');
+  assert.ok(first.stdout === '' || !/Blocked|Not run: this action goes against/.test(denied(first) || ''), denied(first));
+});

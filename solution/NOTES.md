@@ -371,3 +371,17 @@ Changes made in the review round (each with a test that failed first):
     for false alarms on the 100-rule fixture, the wording corpus and the public Python
     repo's record: none. A CLAUDE.md line that a new rule outdates is still replaced
     where it stands; that is not a contradiction.
+48. **A lesson is enforced by what failed, not by how its rule is worded.** The command a
+    lesson recommends is the first one it quotes that its own pattern for the failing
+    ways does not match, so "do not run `a`; run `b`" works as well as "run `b`". The
+    failing ways are checked first. A lesson whose pattern is only the task's own generic
+    one knows no failing way and is a reminder, never a ban. Scoping a rule again without
+    a folder keeps the pattern it was recognised by. Command patterns end at a space, the
+    end of the line, or where the shell starts something else (`cmd; next`, `cmd|tail`).
+49. **What a hook hands to Claude is cut off at 10,000 characters** (hooks reference). A
+    long answer to a typed command, such as `/precedent:rules` on a hundred rules, ends
+    at the last whole entry that fits and says where the rest is.
+50. **Notes about lines Claude wrote are settled at the end of every turn for the whole
+    branch**, not only for the session that wrote them: a formatter or a checkout Claude
+    runs in a later session is then never taken for someone else's change. What someone
+    changed between sessions was already reported when the session started.

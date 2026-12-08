@@ -134,6 +134,21 @@ test('what is not a change back: Claude undoing its own work, another branch, a 
   assert.deepStrictEqual(findLeaks(project), []);
 });
 
+test('what Claude changes in a later session, with a formatter or a checkout, is not taken for someone else\'s change', (t) => {
+  const { as, file, session } = setup(t);
+  const one = session();
+  one.write('src/api/orders.js', `${ADDED.join('\n')}\n`);
+  one.end();
+  as('Jane Doe')('add', '-A');
+  as('Jane Doe')('commit', '-q', '-m', 'Orders');
+  // The next session: Claude runs a formatter through the shell, which rewrites those lines, and the turn ends.
+  const two = session();
+  assert.ok(!two.started.context.includes(CHANGED_BACK));
+  fs.writeFileSync(file('src/api/orders.js'), 'export const assertValidUser = (user) => {\n  if (!user.email) { throw new Error("email is required"); }\n  return user;\n};\n');
+  two.end();
+  assert.ok(!session().started.context.includes(CHANGED_BACK), 'settled when the turn ended');
+});
+
 test('a secret in a line Claude wrote is in no file the plugin keeps', (t) => {
   const { project, session } = setup(t);
   const one = session();

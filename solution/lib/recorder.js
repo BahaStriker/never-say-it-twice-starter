@@ -150,8 +150,16 @@ function cmdRecord(root, flags) {
     if (value !== undefined) rec[key] = value;
   }
   if (flags['applies-to'] !== undefined) {
+    const before = rec.trigger || {};
     rec.applies_to = list(clean(flags['applies-to']));
     rec.trigger = defaultTrigger(rec.applies_to);
+    // A new scope without a folder keeps what the rule was recognised by: a lesson's
+    // pattern for the ways that failed must not be lost by scoping it to its task.
+    const generic = Object.values(TASKS).map((task) => task.command);
+    if (!globsOf(rec.applies_to).length) {
+      if (before.command_regex && !generic.includes(before.command_regex)) rec.trigger = { tools: before.tools || ['Bash'], command_regex: before.command_regex };
+      else if (before.content_regex) rec.trigger = { ...rec.trigger, tools: before.tools || rec.trigger.tools, content_regex: before.content_regex };
+    }
     if (flags['depends-on'] === undefined) {
       rec.depends_on = globsOf(rec.applies_to).map((g) => g.replace(/\/?\*+.*$/, '')).filter((p) => p && isTracked(root, p));
     }

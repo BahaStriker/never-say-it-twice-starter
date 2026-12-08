@@ -58,6 +58,7 @@ function isAbout(rec, prompt, promptPaths) {
 // carried out here, in code, the moment it is typed, with their words exactly as typed.
 // The skill of the same name only tells Claude to show the result.
 const TYPED = /^\/precedent:(remember|rules|why|end|forget)(?:\s+([\s\S]*))?$/;
+const ROOM = 8500;
 function typedCommand(input, root, name, text) {
   const words = text ? text.split(/\s+/) : [];
   const argv = {
@@ -67,7 +68,20 @@ function typedCommand(input, root, name, text) {
     end: ['end', words[0] || '', '--reason', words.slice(1).join(' ') || 'ended by the user with /precedent:end'],
     forget: ['forget', words[0] || ''],
   }[name];
-  const result = recorder.run(argv, input.cwd).text;
+  let result = recorder.run(argv, input.cwd).text;
+  // What a hook hands to Claude is cut off at 10,000 characters. A long answer is ended
+  // at the last whole entry that fits, with where the rest is.
+  if (result.length > ROOM) {
+    const lines = result.split('\n');
+    let size = 0;
+    let end = 0;
+    for (let i = 0; i < lines.length && size + lines[i].length + 1 <= ROOM; i++) {
+      size += lines[i].length + 1;
+      if (i + 1 === lines.length || /^(\d+\. |\S)/.test(lines[i + 1])) end = i + 1;
+    }
+    const rest = lines.slice(end).filter((line) => /^\d+\. /.test(line)).length;
+    result = [...lines.slice(0, end), `(${rest ? `${rest} more are` : 'The rest is'} not shown here: .claude/memory/INDEX.md lists everything, and \`precedent ${name}\` in a terminal prints it all.)`].join('\n');
+  }
   // A rule just saved is one this session has read.
   const saved = result.match(/^precedent: saved ([a-z0-9-]+) /);
   if (saved) {

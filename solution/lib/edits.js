@@ -4,7 +4,7 @@
 //
 //   - After every Edit or Write, the lines it added are noted: as short hashes, never as
 //     text, in this checkout's .usage.json (not shared through git).
-//   - When a turn ends, the note is brought in line with the file as Claude left it, so
+//   - When a turn ends, the notes are brought in line with the files as they stand, so
 //     that what Claude itself undid, reformatted or checked out again does not count.
 //   - When a later session starts, a file in which half or more of those lines are gone
 //     is reported once: how many lines, and (from git) in whose commit, or that the change
@@ -60,13 +60,17 @@ function note(input, root) {
   usage.save(root, data);
 }
 
-// Stop: what this session noted is brought in line with the files as they are now.
-function settle(root, sessionId) {
+// Stop: what was noted on this branch, in this session or an earlier one, is brought in
+// line with the files as they are now. What someone changed between sessions was already
+// reported when this session started; what changes during it may be Claude's own doing
+// (a formatter, a checkout), so it is settled here and never taken for a change back.
+function settle(root) {
   const data = usage.read(root);
-  const mine = sessionKey(sessionId);
+  if (!Object.keys(data.edits).length) return;
+  const branch = branchOf(root);
   let changed = false;
   for (const [rel, entry] of Object.entries(data.edits)) {
-    if (entry.session !== mine) continue;
+    if (entry.branch && branch && entry.branch !== branch) continue;
     const present = keysIn(read(root, rel));
     const lines = entry.lines.filter((key) => present.has(key));
     if (lines.length === entry.lines.length) continue;

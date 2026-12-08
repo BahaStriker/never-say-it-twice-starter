@@ -90,6 +90,14 @@ test('a hundred rules: CLAUDE.md and the summary stay short, the most important 
     assert.ok(prompt.context.split('\n').length <= 9, 'at most eight rules are brought up with one message');
     heard += prompt.context;
   }
+  // /precedent:rules on a hundred rules: what a hook may hand over is limited, so the answer
+  // ends at a whole rule and says where the rest is.
+  const rules = runHook('UserPromptSubmit', input('user-prompt-submit', { prompt: '/precedent:rules' })).context;
+  assert.ok(rules.length < 10000, `the answer is ${rules.length} characters`);
+  // (102: the hundred, and the two lines of the fixture's own CLAUDE.md.)
+  assert.ok(rules.includes('102 rules are in force here, most important first.') && /\n1\. Never run `tool\d+ deploy`\. \(id: ban-\d+\)\n/.test(rules), rules.slice(0, 400));
+  assert.match(rules, /\n   enforced: [^\n]+\n\(\d+ more are not shown here: \.claude\/memory\/INDEX\.md lists everything, and `precedent rules` in a terminal prints it all\.\)$/);
+
   // Coming up is counted: that is what "comes up most often" goes by.
   assert.strictEqual(usage.load(project)['ban-20'], 2);
 });
