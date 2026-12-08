@@ -51,24 +51,59 @@ function mergedInWords(text, root) {
   return hit ? `the branch \`${hit}\` was merged, which is what "${text}" was waiting for` : null;
 }
 
+// Was the branch merged into the current one? Three ways a merge shows:
+//   - its tip is part of the current branch (a merge commit, or a fast-forward);
+//   - it was squashed: every file it changed has, here, the content it has at its tip;
+//   - its commits were taken over one by one: each has a commit with the same patch here.
+// A branch that was deleted afterwards is recognised by what named it: a merge commit, this
+// checkout's own history of merges, or a commit that says it squashed or merged it.
+// Without git, or with a name that is not a branch name, the answer is no.
 function branchMerged(name, root) {
   if (!/^[\w.\/-]+$/.test(name)) return false;
   const current = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   if (current === null || current === name) return false;
-  const exists = git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]);
+  const ref = `refs/heads/${name}`;
+  const exists = git(root, ['rev-parse', '--verify', '--quiet', ref]);
   if (exists) {
-    // Its tip is part of the current branch...
-    if (git(root, ['merge-base', '--is-ancestor', `refs/heads/${name}`, 'HEAD']) === null) return false;
-    // ...and it had work of its own. A branch that was only just created is also "part of"
-    // the current branch, but nothing was merged.
-    const history = git(root, ['reflog', 'show', '--format=%gs', `refs/heads/${name}`]);
-    return history === null || history.split('\n').filter(Boolean).length > 1;
+    if (git(root, ['merge-base', '--is-ancestor', ref, 'HEAD']) !== null) {
+      // Its tip is part of the current branch, and it had work of its own. A branch that
+      // was only just created is also "part of" the current branch, but nothing was merged.
+      const history = git(root, ['reflog', 'show', '--format=%gs', ref]);
+      return history === null || history.split('\n').filter(Boolean).length > 1;
+    }
+    return squashed(ref, root) || takenOver(ref, root);
   }
   // Deleted after the merge: the merge commit still names it, and so does this checkout's
   // own history of what was merged here (which also covers a fast-forward).
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const merges = [git(root, ['log', '--merges', '--format=%s', '-n', '200']) || '',
     (git(root, ['reflog', 'show', '--format=%gs', '-n', '300', 'HEAD']) || '').split('\n').filter((l) => l.startsWith('merge ')).join('\n')].join('\n');
-  return merges.split('\n').some((subject) => new RegExp(`(^|[\\s'"/])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[\\s'":])`).test(subject));
+  if (merges.split('\n').some((subject) => new RegExp(`(^|[\\s'"/])${escaped}($|[\\s'":])`).test(subject))) return true;
+  // A squash merge leaves an ordinary commit. It counts when its subject names the branch
+  // ("checkout-redesign" or "Checkout redesign") and says it was squashed or merged, or
+  // carries a pull request number the way hosted squash merges do.
+  const words = name.toLowerCase().split(/[-_\/.]+/).filter(Boolean).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[-_\\/. ]+');
+  const namesIt = new RegExp(`(^|[^a-z0-9])${words}($|[^a-z0-9])`, 'i');
+  return (git(root, ['log', '--no-merges', '--format=%s', '-n', '300']) || '').split('\n')
+    .some((subject) => namesIt.test(subject) && /\b(squash(ed)?|merged?)\b|\(#\d+\)\s*$/i.test(subject));
+}
+
+// Squashed: the branch has commits of its own, and every file they changed has the same
+// content on the current branch as at the branch tip.
+function squashed(ref, root) {
+  const base = git(root, ['merge-base', 'HEAD', ref]);
+  if (!base) return false;
+  const files = (git(root, ['diff', '--name-only', '-z', base, ref]) || '').split('\0').filter(Boolean);
+  if (!files.length || files.length > 400) return false;
+  // `git diff --quiet` fails when there is a difference, which the guard turns into null.
+  return git(root, ['diff', '--quiet', ref, 'HEAD', '--', ...files]) !== null;
+}
+
+// Taken over commit by commit (cherry-picked, or rebased and merged): `git cherry` marks a
+// commit of the branch with "-" when a commit with the same patch is on the current branch.
+function takenOver(ref, root) {
+  const marks = (git(root, ['cherry', 'HEAD', ref]) || '').split('\n').filter(Boolean);
+  return marks.length > 0 && marks.every((line) => line.startsWith('-'));
 }
 
 // Where a missing path went, if git recorded a rename. Looks at the last 300 commits only.

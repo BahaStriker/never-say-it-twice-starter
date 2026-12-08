@@ -405,3 +405,11 @@ Changes made in the review round (each with a test that failed first):
     `depends_on` is still empty. Without it a rule Claude recorded directly could never
     go stale. Not for a lesson: a file in the command that failed is not what the lesson
     depends on. What a rule refers to is not where it applies: the scope stays as given.
+53. **A squash merge ends a "until branch X is merged" rule.** A branch whose tip is not
+    part of the current branch also counts as merged when every file it changed has, on
+    the current branch, the content it has at the branch tip (a squash), or when `git
+    cherry` finds a commit with the same patch here for each of its commits
+    (cherry-picked, or rebased and merged). A branch that is only partly applied stays
+    not merged. For a branch that was deleted, a commit whose subject names it and says
+    "squash" or "merge", or ends in a pull request number, counts too, next to merge
+    commits and the reflog. Without git, or with a missing ref, the answer is "not merged".
