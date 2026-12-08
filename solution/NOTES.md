@@ -420,3 +420,10 @@ Changes made in the review round (each with a test that failed first):
     or changed file of the same name. For a folder, the first of its files that is found
     this way gives the new folder. A file of that name that was always there is not a new
     place, and two candidates are none. It is reported as "moved to X", like a rename.
+55. **Compaction.** Recorded from a real session: after `/compact`, SessionStart fires
+    with `source: "compact"`, in the same session id (with `--continue` a `resume` start
+    comes first). The hook then tells the rules for the whole project again and resets
+    what the session "was shown", so a folder rule is shown again before the next edit
+    there. It does not treat it as a new session: provisional records, the counters and
+    the failed-command window stay as they are, and the record waiting to be completed at
+    the end of the running turn is still asked about at Stop (it used to be dropped).

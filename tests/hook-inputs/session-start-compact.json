@@ -1,0 +1,10 @@
+{
+  "session_id": "{{SESSION}}",
+  "transcript_path": "{{TMP}}/transcript.jsonl",
+  "cwd": "{{PROJECT}}",
+  "scratchpad_dir": "{{TMP}}/scratchpad",
+  "prompt_id": "00000000-0000-4000-8000-000000000000",
+  "hook_event_name": "SessionStart",
+  "source": "compact",
+  "model": "claude-sonnet-5-5"
+}

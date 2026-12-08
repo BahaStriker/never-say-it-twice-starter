@@ -105,7 +105,11 @@ module.exports = function sessionStart(input) {
     const session = state.load(input.session_id);
     const atLaunch = launchFiles(root);
     const shown = records.filter((r) => r.status === 'active' && (told.shown.includes(r) || atLaunch.includes(r.origin))).map((r) => r.id);
-    if (shown.length || session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown, pending: [] }, root);
+    // After a compaction or a resume the turn may still be running: what is waiting to be
+    // completed at its end stays. What Claude "was shown" is reset either way, because the
+    // context it was shown in is gone: a folder rule is shown again before the next edit.
+    const pending = newConversation ? [] : session.pending;
+    if (shown.length || session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown, pending }, root);
     // The one page that lists everything is rebuilt from the rule files at every start,
     // also when nothing changed here: rule files may have come in with a pull.
     refreshIndex(root);
