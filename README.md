@@ -174,7 +174,7 @@ A secret in anything the plugin keeps would be worse than keeping nothing.
   short hashes are kept.
 - A secret said in words is removed in three ways. By its place: the parts of `.env` values (the password, user and key inside a URL), credentials in URLs and pasted commands, webhook and invite links, what was typed at a prompt. By the sentence: when it speaks of a password, a login, a code, a webhook or an auth header, in English or a dozen other languages, every value-like word in it goes. By its shape alone: generated tokens, passwords with a symbol in them, long hex runs, codes in groups.
 - A last check re-reads the final text, the file name and the id before anything is written, and what was removed once is removed again later (only hashes of it are kept).
-- Five blind rounds on secrets only, 30 prompts each by five fresh writers. As first met: secrets kept 6 of 19, 4 of 20, 6 of 20, 5 of 20 and 5 of 20; ordinary sentences damaged 0 of 11, then 2, 0, 2 and 1 of 10. The fifth figure is the one to go by; it was measured once on finished code.
+- Five blind rounds on secrets only, 30 prompts each by five fresh writers. As first met: secrets kept 6 of 19, 4 of 20, 6 of 20, 5 of 20 and 5 of 20; ordinary sentences damaged 0 of 11, then 2, 0, 2 and 1 of 10. The fifth figure is the one to go by: that set was scored once, before anything was changed for it.
 
 Not caught: a passphrase written all in lower case that looks like a branch or a host
 name (`quiet-otter-41-lamp`), a short code with no word next to it that this plugin knows,
@@ -189,7 +189,8 @@ and a short value in `.env` under a name that does not look like a secret, such 
 | Fast tests (`tests/run`), no model calls | 244 pass |
 | Seven real-session scenarios, three tries in a row, `sonnet` (`claude-sonnet-5-5`), commit `04511fd` | 21 of 21 pass |
 | The same on Claude Code's default model at the time (`claude-fable-5-2`) | 21 of 21 pass |
-| The same seven scenarios once more on the final code, commit `f0d7e78` (`sonnet`) | 7 of 7 pass |
+| The same seven scenarios once more after the independent check, commit `f0d7e78` (`sonnet`) | 7 of 7 pass |
+| And once more on the final code, after the secret probe, commit `5acf478` (`sonnet`) | 7 of 7 pass |
 | 24 sentences that should be kept, each said in passing in a real session (at commit `2e21d53`) | 24 of 24 kept |
 | 12 sentences that must not become a rule (same run) | 0 of 12 became one |
 | Two blind rounds: 40 prompts each, written by a fresh subagent that had not seen the plugin's code or wording lists; scored offline | As first met: rules written down or shown 20 of 20 and 20 of 20; one-offs wrongly written down 3 and 1 of 15; secrets kept 1 and 1 of 5. Now: 0 and 0 |

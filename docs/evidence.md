@@ -50,8 +50,15 @@ from someone else appear: those parts stay silent when there is nothing to say.
 
 After the independent check's fixes (secrets said in words, the recorder's `depends_on`,
 squash merges, uncommitted moves, compaction, the blind rounds), the same seven scenarios
-were played once more on the final code, commit `f0d7e78`, on `sonnet`: 7 of 7 passed.
-That is one try, not three.
+were played once more on commit `f0d7e78`, on `sonnet`: 7 of 7 passed. That is one try,
+not three.
+
+After the secret probe's fixes (the parts of `.env` values, secret context anywhere in a
+sentence, webhook URLs, the last check before a write, the blind rounds on secrets), they
+were played once more on the final code, commit `5acf478`, on `sonnet`: 7 of 7 passed.
+Again one try. (A first such run on `e3e609d` also passed 7 of 7, before a review found an
+over-scrub that `5acf478` fixes.) The commits after `5acf478` change only this file, the
+README and the work log.
 
 Earlier rounds, for the record. Each miss was a real fault that is now fixed and covered
 by a fast test:
