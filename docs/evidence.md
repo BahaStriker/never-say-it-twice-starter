@@ -133,7 +133,72 @@ Still open in round 2: one folder rule ("examples anywhere under docs must use m
 data") is written down for the whole project, because "docs" alone is too common a word
 to take for a folder.
 
-To check that the wider secret patterns do not eat ordinary text, 1,473 lines without
+## Blind rounds on secrets only
+
+`tests/phrasing/blind-secrets-1.txt` to `blind-secrets-5.txt`: 30 prompts each, written by
+five fresh subagents. None had seen the scrubber, the probes or an earlier set; each was
+given only a description of the task. 19 or 20 prompts mention a made-up secret the way
+people do (in passing, pasted from a terminal or a config file, inside a URL, in other
+languages, inside a rule), the rest are ordinary sentences with numbers, names, paths and
+links that must come through untouched. Sets 3 to 5 were asked to be hard on purpose. The
+files are kept as written; "(at)" stands for the "@" of a URL with credentials.
+
+`node tests/phrasing/blind-secrets.js blind-secrets-1` plays a set offline. Each secret
+prompt goes through the prompt hook, the end of the turn and a new session in a fresh
+project; then every file, file name, the session's temp state and everything the hooks
+said is searched for the secret ("kept"). The stricter question is asked as well: would
+the scrubber alone take the secret out of the sentence? An ordinary sentence is damaged
+when the scrubber changes it at all.
+
+| Set | Scored on | Secrets kept, as first met | Scrubber alone would not remove | Ordinary sentences damaged | Kept now | Damaged now |
+|---|---|---|---|---|---|---|
+| 1 | before any change for it | 6 of 19 | 7 of 19 | 0 of 11 | 0 | 0 |
+| 2 | code changed for set 1 only | 4 of 20 | 5 of 20 | 2 of 10 | 0 | 0 |
+| 3 | code changed for sets 1 and 2 | 6 of 20 | 8 of 20 | 0 of 10 | 1 | 0 |
+| 4 | code changed for sets 1 to 3 | 5 of 20 | 8 of 20 | 2 of 10 | 2 | 0 |
+| 5 | code changed for sets 1 to 4 (commit `2445b4a`) | 5 of 20 | 6 of 20 | 1 of 10 | 4 | 1 |
+
+What this says, plainly: **on wordings it has not seen, written to be hard, the plugin
+still keeps about 5 secrets in 20.** Each set was fixed by kind afterwards, with tests
+that use other sentences, and each fresh writer still found 4 to 6. "Now" is on seen
+sets and says little. The fifth set was for measuring: it was scored once, and only one
+kind it showed was fixed afterwards (a code in groups of mixed case, as an invite link
+has it). `tests/unit/blind-secrets.test.js` pins the last two columns.
+
+What each set taught, by kind:
+
+- set 1: secrets said in German, Spanish, French, Portuguese and Polish; "logged into";
+  a value "typed at the prompt" (`tests/unit/secret-languages.test.js`);
+- set 2: a secret inside a URL when nothing in the sentence says so (a hook URL, a
+  `?sig=` link), `curl -u user:pass`, codes in groups, "the PIN there is ...", and two
+  names taken for values: `RateLimiter2`, a commit hash (`tests/unit/secret-shapes.test.js`);
+- set 3: a value that "gets you into" something or unlocks it, a named auth header,
+  what was typed or dialled wherever it stands, the password flag of everyday tools
+  (`redis-cli -a`, `sshpass -p`, `mysql -p...`), a value in a link's fragment
+  (`tests/unit/secret-access.test.js`);
+- set 4: the change of approach. Adding wordings did not end, so a word that is a secret
+  by its shape alone now goes with no word around it that says so: a generated token, a
+  password with a symbol in it, a run of 18 or more hex characters, a generated part of a
+  link. Three over-scrubs were fixed too: links in a sentence about a secret, "pin" as a
+  verb, a branch named `fix/login-...` before `host:port` (`tests/unit/secret-by-shape.test.js`).
+
+What is still kept, and why it is left:
+
+- **A passphrase written all in lower case** (one in set 3, two in set 4, two in set 5):
+  `word-word-41-word`. By shape it is a branch, a slug or a host name; in this repo's own
+  docs and test sets 23 ordinary names have that shape (`build-agent-04`,
+  `release-2026-12`, `token-service-v2`). Removing them would damage ordinary rules.
+- **A short code with no word next to it that the plugin knows** (two in set 5: a
+  six-character code in a Turkish sentence, a code in plain groups after an inflected
+  Polish word), and a 14-character hex value, which is as long as a commit id.
+- Damaged in set 5: a full 40-character commit id, which goes like any long hex run.
+
+To check that the secret patterns do not eat ordinary text, 1,829 lines without real
+secrets (the wording lists, the first two blind rounds' prompts, a real project's
+`AGENTS.md`, this repo's README, notes and docs) were run through the final scrubber:
+eleven lines changed, and all eleven describe or quote a secret as an example.
+
+Earlier, at the time of the first two blind rounds: 1,473 lines without
 real secrets (the wording lists, both blind rounds' other prompts, a real project's
 `AGENTS.md`, this repo's README, notes and docs) were run through the scrubber: two lines
 changed, and both quote a secret as an example. A first version of the wider patterns

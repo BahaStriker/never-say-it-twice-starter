@@ -537,3 +537,27 @@ Changes made in the review round (each with a test that failed first):
     context. And three kinds of names are left alone that the wider net had taken for
     values: a class name with one digit at the end (`RateLimiter2`), a short commit hash,
     and what follows `$`. A UUID is still removed, as before: many API keys are UUIDs.
+66. **What the third secret-only set changed**, by kind. A sentence is also about a
+    secret when it says that something gets someone in or unlocks, or names an
+    authentication header. What was typed, entered, keyed in, punched in or dialled goes
+    wherever it stands in that sentence; the word right after the verb goes even when it
+    is written all in lower case or in capitals (and after a few such verbs in other
+    languages). The password flag of everyday tools goes: `redis-cli -a`, `sshpass -p`,
+    `mysql -p...`, `docker login -p`. In a link, a made-up value goes under any
+    parameter name, in the query or the fragment.
+67. **A secret by its shape alone.** Four sets by four writers each scored 4 to 6 kept
+    of 20 when first met: every fresh writer brought sentences with no word in them that
+    says "secret", and adding wordings does not end. So some shapes now go wherever they
+    stand (`secretsByShape`): a generated token (ten or more characters, upper case,
+    lower case and digits taking turns five times or more), a password with a symbol
+    inside it plus upper case, lower case and a digit, a run of eighteen or more hex
+    characters, a code in groups of mixed case, a generated part in the path of a link.
+    Names do not have these shapes (`Int32Array`, `Argon2idHasher`, `X509v3Cert`,
+    `a+b`, a commit of up to 16 characters). The context words stay for the weak shapes.
+    Links without credentials are left alone by the word scan; "pin" is a verb in "pin
+    grpcio to 1.68.1"; a branch named `fix/login-...` before `host:port` is not a pair.
+68. **What is not caught, and was told to the person**: a passphrase written all in
+    lower case (`word-word-41-word`). By shape it is a branch or a host name, and their
+    rule for the scrubber says to keep all-lowercase identifiers. The one way to catch
+    it would be to remove such a word unless the project's files or branches contain
+    its parts. That is not built: it would be a new mechanism, and theirs to decide.

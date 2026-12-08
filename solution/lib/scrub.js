@@ -314,10 +314,17 @@ function secretsInCommands(text) {
 // A code written in groups of capitals and digits, three groups or more, of which at least
 // two mix letters and digits: a recovery code, a licence key (9TR4-KW2X-7MZ1). Not a UUID,
 // a date with a number, or a part number of two groups.
+// The same in mixed case, as an invite link has it (k4Wm-8pZt-2RbN): there a group counts
+// when its digit is not simply a number after a name (Java17-Node18-Ruby3 stays).
 function codesInGroups(text) {
-  return text.replace(/(?<![A-Za-z0-9-])[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){2,5}(?![A-Za-z0-9-])/g, (code) => {
+  const inCapitals = text.replace(/(?<![A-Za-z0-9-])[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){2,5}(?![A-Za-z0-9-])/g, (code) => {
     const mixed = code.split('-').filter((group) => /[A-Z]/.test(group) && /\d/.test(group)).length;
     return mixed >= 2 && !A_UUID.test(code) ? MARK : code;
+  });
+  return inCapitals.replace(/(?<![A-Za-z0-9-])[A-Za-z0-9]{4,6}(?:-[A-Za-z0-9]{4,6}){2,5}(?![A-Za-z0-9-])/g, (code) => {
+    if (!/[a-z]/.test(code) || !/[A-Z]/.test(code) || A_UUID.test(code)) return code;
+    const mixed = code.split('-').filter((group) => /[A-Za-z]/.test(group) && /\d/.test(group) && !/^[A-Za-z]+\d+$/.test(group)).length;
+    return mixed >= 2 ? MARK : code;
   });
 }
 

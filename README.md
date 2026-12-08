@@ -28,7 +28,7 @@ and no dependencies. A test reads the plugin's source and fails if it uses a net
    date arrives, a file appears or goes, or a tag exists; that is checked against the
    project before the rule is used. When the code a rule names is renamed, git's rename is
    followed; when it is gone, the rule is flagged, not enforced.
-5. **Measured, not claimed.** 197 fast tests; 36 labelled sentences for what is and is not
+5. **Measured, not claimed.** 240 fast tests; 36 labelled sentences for what is and is not
    a rule; a public Python repo on which all six jobs were shown and fourteen faults were
    found and fixed. The misses are written down too: [docs/evidence.md](docs/evidence.md).
 6. **The rules hold outside Claude.** `precedent check` holds what is staged against the
@@ -172,24 +172,28 @@ A secret in anything the plugin keeps would be worse than keeping nothing.
 - Text is scrubbed before it is shortened. From a failed command only the command and its
   first error line are kept; raw output is never stored. Of the lines Claude writes, only
   short hashes are kept.
-- A secret said in words ("the staging password, it is ...", "use ... as the DB pin") is removed by the word before it; ids and file names are built from the scrubbed text only.
+- A secret said in words is removed in three ways. By its place: the parts of `.env` values (the password, user and key inside a URL), credentials in URLs and pasted commands, webhook and invite links, what was typed at a prompt. By the sentence: when it speaks of a password, a login, a code, a webhook or an auth header, in English or a dozen other languages, every value-like word in it goes. By its shape alone: generated tokens, passwords with a symbol in them, long hex runs, codes in groups.
+- A last check re-reads the final text, the file name and the id before anything is written, and what was removed once is removed again later (only hashes of it are kept).
+- Five blind rounds on secrets only, 30 prompts each by five fresh writers. As first met: secrets kept 6 of 19, 4 of 20, 6 of 20, 5 of 20 and 5 of 20; ordinary sentences damaged 0 of 11, then 2, 0, 2 and 1 of 10. The fifth figure is the one to go by; it was measured once on finished code.
 
-Not caught: a plain word used as a password and said without quotes ("the password is
-swordfish"), and a short value in `.env` under a name that does not look like a secret,
-such as `LOCK=4821`. Values of eight characters or fewer under such a name are left
-alone, because removing `PORT=3000` or `production` would damage ordinary rules.
+Not caught: a passphrase written all in lower case that looks like a branch or a host
+name (`quiet-otter-41-lamp`), a short code with no word next to it that this plugin knows,
+a plain word used as a password and said without quotes ("the password is swordfish"),
+and a short value in `.env` under a name that does not look like a secret, such as
+`LOCK=4821`. More in [docs/limits.md](docs/limits.md).
 
 ## Results
 
 | What | Result |
 |---|---|
-| Fast tests (`tests/run`), no model calls | 197 pass |
+| Fast tests (`tests/run`), no model calls | 240 pass |
 | Seven real-session scenarios, three tries in a row, `sonnet` (`claude-sonnet-5-5`), commit `04511fd` | 21 of 21 pass |
 | The same on Claude Code's default model at the time (`claude-fable-5-2`) | 21 of 21 pass |
 | The same seven scenarios once more on the final code, commit `f0d7e78` (`sonnet`) | 7 of 7 pass |
 | 24 sentences that should be kept, each said in passing in a real session (at commit `2e21d53`) | 24 of 24 kept |
 | 12 sentences that must not become a rule (same run) | 0 of 12 became one |
 | Two blind rounds: 40 prompts each, written by a fresh subagent that had not seen the plugin's code or wording lists; scored offline | As first met: rules written down or shown 20 of 20 and 20 of 20; one-offs wrongly written down 3 and 1 of 15; secrets kept 1 and 1 of 5. Now: 0 and 0 |
+| Five blind rounds on secrets only: 30 prompts each (19 or 20 with a made-up secret, the rest ordinary), each by a fresh subagent that had not seen the scrubber; played offline through the hooks | As first met: secrets kept 6 of 19, 4 of 20, 6 of 20, 5 of 20, 5 of 20; ordinary sentences damaged 0 of 11, 2 of 10, 0 of 10, 2 of 10, 1 of 10. Now, on the same sets: kept 0, 0, 1, 2, 4; damaged 0, 0, 0, 0, 1 |
 | Three situations with the plugin and without it (`sonnet`, one run each, commit `f0d7e78`) | with: 3/3, without: 1/3 |
 | A public Python repo, `modelcontextprotocol/python-sdk` | all six jobs shown; 14 faults found there, fixed and tested |
 | 100 rules in one project | `CLAUDE.md` gets 12 lines and one for the rest; all 100 still enforced |

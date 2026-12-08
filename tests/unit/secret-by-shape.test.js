@@ -45,3 +45,13 @@ test('names, commits, expressions and links keep their shape', () => {
 test('"punch in" and "key in" count like "typed"', () => {
   assert.strictEqual(clean(`on the lab door you punch in ${join('4R8', 'T2W')} and wait for the click`), 'on the lab door you punch in [removed] and wait for the click');
 });
+
+// After the fifth set (measured once, see docs/evidence.md): a code in groups is also
+// written in mixed case, as invite links and share links do.
+test('a code in groups of mixed case goes; names with a number in groups stay', () => {
+  assert.strictEqual(clean(`trainees get in through https://desk.example.nl/toegang/${join('k4Wm-', '8pZt-', '2RbN')} and then run make setup`),
+    'trainees get in through https://desk.example.nl/toegang/[removed] and then run make setup');
+  assert.strictEqual(clean(`the spare one is ${join('m3Kd-', 'Qw7x-', '5TnB-', 'z9Lp')}, tape it under the desk`), 'the spare one is [removed], tape it under the desk');
+  for (const text of ['Images are Java17-Node18-Ruby3 for now.', 'Use Sprint-12-Review-2026 as the tag.', 'See Phase-2-Step-3-Part-4 of the plan.'])
+    assert.strictEqual(clean(text), text);
+});
