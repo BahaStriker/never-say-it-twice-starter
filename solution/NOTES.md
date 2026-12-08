@@ -398,3 +398,10 @@ Changes made in the review round (each with a test that failed first):
     the month out of dates. An id is a file name: `record.write` makes a new one from the
     scrubbed rule when scrubbing would change the id, or when it names a secret's kind
     followed by something with a digit ("door-pin-4821").
+52. **The recorder works out what a rule refers to** when `--depends-on` is not given: the
+    paths named in `--rule`, `--source` and `--applies-to` that exist in the project and
+    are tracked, and the commands the rule quotes, as the prompt hook does for a rule
+    said in passing. For a new record, and for one completed with `--id` whose
+    `depends_on` is still empty. Without it a rule Claude recorded directly could never
+    go stale. Not for a lesson: a file in the command that failed is not what the lesson
+    depends on. What a rule refers to is not where it applies: the scope stays as given.

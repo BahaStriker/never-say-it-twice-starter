@@ -17,7 +17,7 @@ const { refreshChanged } = require('./index-file');
 const supersede = require('./supersede');
 const contradictions = require('./contradictions');
 const full = (rec) => require('./context').full(rec);
-const { TASKS, pathsIn, guessEnd, guessFields, bansChanging } = require('./detect');
+const { TASKS, pathsIn, commandsIn, guessEnd, guessFields, bansChanging } = require('./detect');
 const priority = require('./priority');
 const { enforcement } = require('./index-file');
 
@@ -178,6 +178,16 @@ function cmdRecord(root, flags) {
     });
   }
   if (flags['depends-on'] !== undefined) rec.depends_on = list(clean(flags['depends-on']));
+  // What the rule refers to, when nobody says: the paths it names that exist in the
+  // project, and the commands it quotes, as the prompt hook works it out for a rule said
+  // in passing. Without it a rule recorded here could never go stale. (Not for a lesson:
+  // a file in the command that failed is not what the lesson depends on.)
+  else if (rec.kind !== 'lesson' && (isNew || !rec.depends_on.length || flags['applies-to'] !== undefined)) {
+    const said = `${rec.rule} ${rec.source}`;
+    const named = pathsIn(said, root, { bare: false }).map((p) => p.replace(/\/\*\*$/, '')).filter((p) => isTracked(root, p));
+    rec.depends_on = [...new Set([...(flags['applies-to'] !== undefined || isNew ? globsOf(rec.applies_to).map((g) => g.replace(/\/?\*+.*$/, '')).filter((p) => p && isTracked(root, p)) : []),
+      ...named, ...commandsIn(said)])];
+  }
 
   // --- checks ---
   if (!rec.rule) problems.push('--rule is missing: one imperative line, such as "Do not edit files in src/billing/."');
