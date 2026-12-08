@@ -213,7 +213,7 @@ function looksRelated(failure, worked) {
 // long as it is a path or an option (never a word such as `test` or `discover`) and what
 // remains is still an attempt at a task: `node scripts/build.js` does not become `node`.
 function generalise(failedForms, worked) {
-  const droppable = (word) => word.startsWith('-') || word.includes('/') || /\.[A-Za-z]\w{0,4}$/.test(word);
+  const droppable = (word) => word.startsWith('-') || word.includes('/') || word === '.' || /\.[A-Za-z]\w{0,4}$/.test(word);
   let failed = failedForms.map((form) => form.split(' '));
   let work = worked.split(' ');
   let best = { failed, work };

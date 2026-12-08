@@ -128,12 +128,30 @@ function syncOwnLines(root) {
   return changed;
 }
 
+// A lesson from a failed command says "use this command". When the project's own files
+// already tell the reader to use exactly that command, writing the lesson out would say it
+// twice. The lesson stays in the record and in force (the session is told, and the failing
+// command is stopped); it is only not written into the files a second time.
+function alreadyWritten(rec, root) {
+  if (rec.kind !== 'lesson' || rec.said_by !== 'observed-failure') return false;
+  const command = (rec.rule.match(/`([^`]+)`/) || [])[1];
+  if (!command) return false;
+  return ownFiles(root).some((file) => {
+    let generated = false;
+    return readOr(path.join(root, file), '').split('\n').some((line) => {
+      if (line.includes(START)) generated = true;
+      if (line.includes(END)) { generated = false; return false; }
+      return !generated && supersede.tellsToUse(line, command);
+    });
+  });
+}
+
 // Rebuilds the generated files. Returns the paths it changed, relative to the project.
 function regenerate(root) {
   const changed = syncOwnLines(root);
   const clean = scrubberFor(root);
   // A rule whose line stands in one of the project's own files is not written a second time.
-  const active = record.readAll(root).filter((rec) => rec.status === 'active' && !rec.origin);
+  const active = record.readAll(root).filter((rec) => rec.status === 'active' && !rec.origin && !alreadyWritten(rec, root));
   const line = (rec) => clean(record.oneLine(rec));
 
   // CLAUDE.md

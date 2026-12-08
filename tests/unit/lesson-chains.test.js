@@ -324,3 +324,29 @@ test('two failed ways and then the one that works: one lesson, and nothing left 
   for (const stopped of ['pytest -q', 'python3 -m pytest tests/b.py']) assert.ok(denied(next.tries(stopped)), stopped);
   for (const fine of ['uv run --frozen pytest -q', 'python3 -m unittest', 'python3 tools/x.py']) assert.strictEqual(next.tries(fine).stdout, '', fine);
 });
+
+test('a lesson the project\'s own instructions already state adds no second line to them', (t) => {
+  const { project, open } = setup(t);
+  const own = '# Tool\n\n## Testing\n\n- Framework: `uv run --frozen pytest`\n- Keep tests fast.\n';
+  fs.writeFileSync(path.join(project, 'CLAUDE.md'), own);
+  const s = open();
+  s.start();
+  s.failed('pytest tests/shared/test_exceptions.py -q', 'Exit code 127\n(eval):1: command not found: pytest');
+  s.ran('uv run --frozen pytest tests/shared/test_exceptions.py -q', '10 passed');
+  const [lesson] = lessonsIn(project);
+  assert.strictEqual(lesson.status, 'active');
+  assert.strictEqual(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), own, 'CLAUDE.md already says it: nothing is added');
+
+  // The lesson still does its work: the next session is told, and the failing form is stopped.
+  const next = open();
+  assert.ok(next.start().context.includes('Use `uv run --frozen pytest`, not `pytest`.'));
+  assert.ok(denied(next.tries('pytest -q')));
+  assert.strictEqual(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), own);
+
+  // A lesson the files do not state is written out as before.
+  next.failed('ruff check .', 'Exit code 127\n(eval):1: command not found: ruff');
+  next.ran('uv run --frozen ruff check .', 'All checks passed!');
+  const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
+  assert.ok(md.includes('- Use `uv run --frozen ruff check`, not `ruff check`.'), md);
+  assert.ok(!md.includes('not `pytest`'), md);
+});
