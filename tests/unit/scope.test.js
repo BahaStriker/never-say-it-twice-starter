@@ -57,3 +57,14 @@ test('the rule from that sentence stops an edit in web/legacy and leaves the res
   assert.strictEqual(edit('web/app/main.js').stdout, '', 'another folder under the same parent');
   assert.deepStrictEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), ['nsit-web-legacy.md']);
 });
+
+// Found on a public Python repo once its dependencies were installed.
+test('a folder inside a virtual environment or a tool cache is never what a rule is about', (t) => {
+  const project = makeFixture();
+  t.after(() => removeFixture(project));
+  for (const dir of ['.venv/lib/payments', 'venv/bin', '.tox/py311/payments', '__pycache__/payments', '.mypy_cache/payments', 'src/payments']) {
+    fs.mkdirSync(path.join(project, dir), { recursive: true });
+  }
+  assert.deepStrictEqual(detect.pathsIn("don't touch payments until Friday", project), ['src/payments/**']);
+  assert.deepStrictEqual(detect.pathsIn('keep out of the lib folder', project), []);
+});

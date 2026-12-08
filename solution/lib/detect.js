@@ -179,7 +179,10 @@ const TASKS = {
   deploys: { words: /\bdeploy(s|ing|ed|ment|ments)?\b/i, command: '\\bdeploy' },
 };
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'vendor', 'dist', 'build', '.next', 'target', '.claude']);
+// Folders that hold other people's code or a tool's own files: never what a rule is about.
+const SKIP_DIRS = new Set(['node_modules', '.git', 'vendor', 'dist', 'build', '.next', 'target', '.claude',
+  '.venv', 'venv', 'site-packages', '__pycache__', '.tox', '.nox', '.mypy_cache', '.pytest_cache', '.ruff_cache',
+  '.gradle', '.terraform', '.cache', '.idea', '.vscode']);
 // Folder names that are also everyday words; only counted when written as a path.
 const TOO_COMMON = new Set(['src', 'app', 'lib', 'test', 'tests', 'docs', 'bin']);
 
