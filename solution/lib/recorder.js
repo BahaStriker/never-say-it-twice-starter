@@ -142,7 +142,8 @@ function cmdRecord(root, flags) {
     if (twin) { rec = twin; note = ` (same rule as the existing record, updated instead of added)`; }
   }
   const isNew = !rec;
-  if (isNew) rec = { ...record.blank(), id: flags.id || '', said_by: 'Claude', date: stamp() };
+  // (An id that names a secret is not taken: the id is then made from the rule as it is kept.)
+  if (isNew) rec = { ...record.blank(), id: flags.id && record.safeId(root, flags.id, '') === flags.id ? flags.id : '', said_by: 'Claude', date: stamp() };
 
   for (const [flag, key, max] of [['rule', 'rule', 240], ['why', 'why', 300], ['source', 'source', 240],
     ['kind', 'kind', 20], ['enforce', 'enforce', 10], ['said-by', 'said_by', 90], ['supersedes', 'supersedes', 61]]) {

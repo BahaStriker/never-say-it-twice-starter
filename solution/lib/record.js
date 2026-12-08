@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { memoryDir, gitUserName } = require('./project');
 const { safeWrite } = require('./safe-write');
+const { scrubberFor } = require('./scrub');
 
 const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
 // pending: noted by a hook in this turn, waiting for Claude to complete or dismiss it.
@@ -186,10 +187,22 @@ function changedProjects() {
   return roots;
 }
 
+// An id is a file name, so it is held to the same standard as the text in the file: if
+// scrubbing would change it, or it names a secret's kind followed by something that looks
+// like a value ("door-pin-4821"), a new id is made from the scrubbed rule instead.
+const NAMES_A_VALUE = /(^|-)(pass(word|wd|phrase|code)?|pw|pwd|pin|tokens?|keys?|secrets?|credentials?|auth)-(?=.*\d)/;
+function safeId(root, id, rule) {
+  const clean = scrubberFor(root);
+  if (id && clean(id) === id && !NAMES_A_VALUE.test(id)) return id;
+  return makeId(clean(String(rule || 'rule')), readAll(root).map((r) => r.id));
+}
+
 function write(root, rec) {
-  safeWrite(fileFor(root, rec.id), serialize(rec), root);
+  const id = safeId(root, rec.id, rec.rule);
+  if (id !== rec.id) fs.rmSync(fileFor(root, rec.id), { force: true }); // a file named after a secret does not stay
+  safeWrite(fileFor(root, id), serialize({ ...rec, id }), root);
   changed.add(root);
-  return read(root, rec.id);
+  return read(root, id);
 }
 
 function remove(root, id) {
@@ -211,5 +224,5 @@ function makeId(text, taken = []) {
 
 module.exports = {
   KINDS, STATUSES, ENFORCE, SAID_BY, roleOf, userSaid, blank, serialize, parse, describe, oneLine, scopeWords, endWords,
-  sourceWords, readAll, read, write, remove, changedProjects, makeId, fileFor,
+  sourceWords, readAll, read, write, remove, changedProjects, makeId, safeId, fileFor,
 };

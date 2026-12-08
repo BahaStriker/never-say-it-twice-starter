@@ -9,8 +9,9 @@ const MARK = '[removed]';
 
 // A variable with one of these in its name holds a secret.
 const SECRET_NAME = /KEY|TOKEN|SECRET|PASSWORD|PASS|DSN|PRIVATE/i;
-// In a .env file the net is wider: nothing there is the shell's own, such as PWD.
-const SECRET_NAME_IN_ENV_FILE = /KEY|TOKEN|SECRET|PASSWORD|PASS|PW|DSN|PRIVATE|AUTH|CRED|SALT|CERT|SIGN|WEBHOOK|ACCESS/i;
+// In a .env file the net is wider: nothing there is the shell's own, such as PWD. PIN only
+// counts as a word of its own (DB_PIN, PINCODE), not inside SHIPPING or MAPPING.
+const SECRET_NAME_IN_ENV_FILE = /KEY|TOKEN|SECRET|PASSWORD|PASS|PW|DSN|PRIVATE|AUTH|CRED|SALT|CERT|SIGN|WEBHOOK|ACCESS|(^|[_.-])PIN(CODE)?S?([_.-]|$)/i;
 
 // Known shapes of secrets. The first group is the same list ./check uses.
 const SHAPES = [
@@ -28,9 +29,48 @@ const SHAPES = [
   [/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, MARK],
   // NAME=value, where the name says it is a secret.
   [/\b([A-Za-z0-9_.-]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|DSN)[A-Za-z0-9_.-]*\s*=\s*)(["']?)[^\s"']{6,}\2/gi, '$1$2' + MARK + '$2'],
+  // The same for names that are only a secret as a word of their own, with shorter values:
+  // DB_PIN=4821, ROOT_PWD=abcd, BASIC_AUTH=..., X_CREDENTIAL=..., TLS_CERT=...
+  [/\b((?:[A-Za-z0-9]+[_.-])*(?:PIN|PWD|AUTH|CREDENTIALS?|CERT)(?:[_.-][A-Za-z0-9]+)*\s*=\s*)(["']?)[^\s"']{4,}\2/gi, '$1$2' + MARK + '$2'],
   // "name": "value" in JSON or YAML, same idea.
   [/(["']?[A-Za-z0-9_.-]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|DSN)[A-Za-z0-9_.-]*["']?\s*:\s*)(["'])[^\s"']{6,}\2/gi, '$1$2' + MARK + '$2'],
 ];
+
+// A secret said in words: "the staging password, it is Hunter-Blue-88 by the way". There is
+// no shape to go by, only the word before the value. The value goes; the sentence stays.
+//   <word> [for/of ...] [,] is | was | it is | it's | = | :   <value>
+//   <value> as the <word>
+// After "is", "was" or ":" only something that looks like a value is removed (it has a
+// digit or a symbol, mixes cases, or is quoted), so "the token is expired" and "a note on
+// the password: never share it" stay as they are. After "=" anything is a value.
+const SECRET_WORD = '(?:pass(?:word|wd|phrase|code)s?|pin(?:\\s?code)?|tokens?|api[ -]?keys?|keys?|secrets?|credentials?|auth)';
+// "key rotation", "token lifetime", "auth middleware": about the thing, not its value.
+const NOT_A_VALUE_NEXT = '(?!\\s+(?:algorithm|rotation|type|format|length|size|name|prefix|file|path|policy|store|manager|vault|field|column|header|middleware|flow|scheme|provider|server|service|endpoint|url|expiry|lifetime|ttl)\\b)';
+const A_VALUE = '(`[^`\\n]+`|"[^"\\n]+"|\'[^\'\\n]+\'|[^\\s,;"\'`]+)';
+const SAID_AFTER = new RegExp(`\\b(${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}(?:\\s+(?:for|of|to|on|in)\\s+(?:[\\w.-]+\\s+){0,3}?[\\w.-]+)?\\s*,?\\s*)((?:(?:it\\s+|that\\s+)?(?:is|was)\\s+|it'?s\\s+|=\\s*|:\\s*))${A_VALUE}( +[a-z]+)?`, 'gi');
+const SAID_BEFORE = new RegExp(`(^|[\\s"'\`(])([^\\s,;"'\`]+)(\\s+as\\s+(?:(?:the|our|a|my)\\s+)?(?:[\\w-]+\\s+){0,2}${SECRET_WORD}\\b${NOT_A_VALUE_NEXT})`, 'gi');
+const UNITS = /^ +(?:ms|seconds?|secs?|minutes?|mins?|hours?|days?|weeks?|months?|years?|digits?|characters?|chars?|bytes?|bits?|times|percent|attempts?|tries|retries)$/i;
+
+const looksLikeAValue = (v) => /\d/.test(v) || /[!@#$%^&*+~]/.test(v) || /[a-z][A-Z]/.test(v) || (v.match(/[-_]/g) || []).length >= 2;
+
+function saidInWords(text) {
+  let out = text.replace(SAID_AFTER, (all, lead, link, value, next) => {
+    const quote = /^[`"']/.test(value) ? value[0] : '';
+    const inner = quote ? value.slice(1, -1) : value;
+    if (inner.includes(MARK)) return all;
+    const after = next || '';
+    if (quote) return `${lead}${link}${quote}${MARK}${quote}${after}`;
+    if (link.trim() === '=') return `${lead}${link}${MARK}${after}`;
+    // What ends the sentence is not part of the value.
+    const tail = (inner.match(/[.!?)]+$/) || [''])[0];
+    const core = inner.slice(0, inner.length - tail.length);
+    // "the token is valid for 30 minutes", "the pin is 4 digits": a number of something.
+    if (/^\d{1,4}$/.test(core) && UNITS.test(after)) return all;
+    return looksLikeAValue(core) ? `${lead}${link}${MARK}${tail}${after}` : all;
+  });
+  out = out.replace(SAID_BEFORE, (all, before, value, rest) => (looksLikeAValue(value) && !value.includes(MARK) && !value.includes('/') ? `${before}${MARK}${rest}` : all));
+  return out;
+}
 
 // A long run of letters and digits that looks random rather than like a name.
 const LONG_RUN = /[A-Za-z0-9+_=-]{24,}/g;
@@ -111,7 +151,8 @@ function envFileSecrets(projectDir) {
     } catch { continue; }
     for (const [name, value] of parseEnvFile(text)) {
       if (!value) continue;
-      if (SECRET_NAME_IN_ENV_FILE.test(name) && value.length >= 4) values.add(value);
+      // Under a name that says it is a secret, every value counts, however short.
+      if (SECRET_NAME_IN_ENV_FILE.test(name)) values.add(value);
       // Other long values too, except the few words that every .env file holds and
       // every rule may use: removing "production" would damage ordinary rules.
       else if (value.length > 8 && !EVERYDAY_VALUES.has(value.toLowerCase()) && !isProjectPath(value)) values.add(value);
@@ -132,10 +173,16 @@ function knownSecrets(projectDir, env) {
   return [...values].sort((a, b) => b.length - a.length);
 }
 
+// A known secret of fewer than four characters is only removed where it stands alone: not
+// inside a word, a number, a date, a time or a version. Otherwise a PIN of "12" would
+// take the month out of every date the plugin writes.
+const alone = (value) => new RegExp(`(?<![A-Za-z0-9]|[0-9][-:./])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9]|[-:./][0-9])`, 'g');
+
 function scrub(text, secrets) {
   let out = String(text);
-  for (const value of secrets || []) out = out.split(value).join(MARK);
+  for (const value of secrets || []) out = value.length >= 4 ? out.split(value).join(MARK) : out.replace(alone(value), MARK);
   for (const [shape, replacement] of SHAPES) out = out.replace(shape, replacement);
+  out = saidInWords(out);
   out = out.replace(LONG_RUN, (run) => (looksRandom(run) ? MARK : run));
   return out;
 }

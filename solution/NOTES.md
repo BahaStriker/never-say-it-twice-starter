@@ -385,3 +385,16 @@ Changes made in the review round (each with a test that failed first):
     branch**, not only for the session that wrote them: a formatter or a checkout Claude
     runs in a later session is then never taken for someone else's change. What someone
     changed between sessions was already reported when the session started.
+51. **A secret said in words is removed by the word before it.** "The staging password,
+    it is Hunter-Blue-88 by the way" has no shape to go by. After `password`, `passwd`,
+    `passphrase`, `pin`, `token`, `api key`, `key`, `secret`, `credential(s)` or `auth`,
+    the value that follows "is", "was", "it is", "it's", "=" or ":" is removed, and so
+    is the value in "X as the password". Only the value goes. After "is", "was" and ":"
+    it must look like a value (a digit, a symbol, mixed case, or quotes), so "the token
+    is expired" and "the API key rotation runs on Fridays" stay as written. In `.env`,
+    a name with PIN as a word of its own counts as a secret (PWD, AUTH, CRED and CERT
+    already did), and under such a name every value is removed, however short; one of
+    fewer than four characters only where it stands alone, so a PIN of "12" does not take
+    the month out of dates. An id is a file name: `record.write` makes a new one from the
+    scrubbed rule when scrubbing would change the id, or when it names a secret's kind
+    followed by something with a digit ("door-pin-4821").
