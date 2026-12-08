@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { memoryDir, gitUserName } = require('./project');
 const { safeWrite } = require('./safe-write');
-const { scrubberFor } = require('./scrub');
+const { scrub, knownSecrets, wouldBeRemoved } = require('./scrub');
 
 const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
 // pending: noted by a hook in this turn, waiting for Claude to complete or dismiss it.
@@ -187,14 +187,16 @@ function changedProjects() {
   return roots;
 }
 
-// An id is a file name, so it is held to the same standard as the text in the file: if
-// scrubbing would change it, or it names a secret's kind followed by something that looks
-// like a value ("door-pin-4821"), a new id is made from the scrubbed rule instead.
-const NAMES_A_VALUE = /(^|-)(pass(word|wd|phrase|code)?|pw|pwd|pin|tokens?|keys?|secrets?|credentials?|auth)-(?=.*\d)/;
+// An id is a file name and is quoted in commands, so it must be something the scrubber
+// leaves alone wherever it stands: if it would not, a new id is made from the scrubbed
+// rule instead (and without its digits, should that still not do). An id that is fine
+// stays what it is, however often the record is written.
 function safeId(root, id, rule) {
-  const clean = scrubberFor(root);
-  if (id && clean(id) === id && !NAMES_A_VALUE.test(id)) return id;
-  return makeId(clean(String(rule || 'rule')), readAll(root).map((r) => r.id));
+  const secrets = knownSecrets(root, process.env);
+  if (id && !wouldBeRemoved(id, secrets)) return id;
+  const taken = readAll(root).map((r) => r.id).filter((other) => other !== id);
+  const fresh = makeId(scrub(String(rule || 'rule'), secrets), taken);
+  return wouldBeRemoved(fresh, secrets) ? makeId(fresh.replace(/\d+/g, ' '), taken) : fresh;
 }
 
 function write(root, rec) {

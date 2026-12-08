@@ -57,30 +57,27 @@ const SAID_USED = new RegExp(`\\b(${SECRET_WORD}\\b[^.;!?\\n]{0,40}?\\b(?:I|we)\
 // "I typed 8842 for the terminal pin", "we entered X as the code".
 const SAID_TYPED = new RegExp(`\\b((?:typed|entered|used|use|set|chose|picked|put|put in|keyed in|punched in)\\s+)([^\\s,;"'\`]+)(\\s+(?:for|as)\\s+(?:(?:the|my|our|a|its)\\s+)?(?:[\\w-]+\\s+){0,2}${SECRET_WORD}\\b${NOT_A_VALUE_NEXT})`, 'gi');
 
+// Right after the word, with nothing in between: "the admin password Quartz-Finch-73",
+// "the recovery code 7HQ2-M9XK-44TD". Here a phrase of three parts with a digit counts.
+const SAID_NEXT = new RegExp(`\\b(${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}\\s+)([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\\/|\\.[A-Za-z0-9])`, 'gi');
+const aPhraseWithADigit = (word) => /\d/.test(word) && /[A-Za-z]/.test(word) && (word.match(/[-_]/g) || []).length >= 2 && !/^[a-z]+(-[a-z]+)*-v?\d{1,2}$/.test(word);
+
 // Anywhere in a sentence that speaks of a password, token, key and the like: a word that
-// looks made up rather than named. It has letters and digits, and either two digits and
-// three parts (Quartz-Finch-73), or upper case, lower case and a digit together, or a part
-// that mixes letters and digits (mm_tok_4h7k2p). Not a path, a file, a version, a date,
-// an all-capitals name (HMAC-SHA256, PR-4521) or a well-known name with a number (OAuth2).
+// looks made up rather than named. Names have digits too (auth-rewrite-2026, loginV2Handler,
+// token-service-v2, HMAC-SHA256), so the test is how letters and digits are mixed:
+//   - a symbol inside it (River!Stone2021);
+//   - a part that switches between letters and digits at least twice (mm_tok_4h7k2p);
+//   - one unbroken word that switches at least three times (Kx9mT4vQ2pLw7Zr);
+//   - all capitals, eight characters or more, switching at least three times (4KP7-Q2ZM-88RA).
 const SPEAKS_OF_A_SECRET = new RegExp(`\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`, 'i');
-const WELL_KNOWN = /^(sha|md|utf|iso|rfc|aes|rsa|hs|rs|es|ed|oauth|http|https|ipv|base|argon|bcrypt|scrypt|pbkdf|node|python|java|php|ruby|go|issue|pr|ticket|bug|task|story|step|line|page|port|chapter|section|sprint|q[1-4]|h[12]|fy|v)[-_]?\d/i;
+const switches = (word) => word.split('').filter((c, i) => i > 0 && /\d/.test(c) !== /\d/.test(word[i - 1])).length;
 function looksMadeUp(word) {
   if (word.length < 6 || !/[A-Za-z]/.test(word) || !/\d/.test(word)) return false;
-  // A symbol inside it: nobody names things "River!Stone2021".
   if (/[!@#$%^&*+=~]/.test(word)) return true;
-  if (/^[A-Z0-9_-]+$/.test(word)) {
-    // All capitals is how names are written (HMAC-SHA256, PR-4521) and also how codes are
-    // (4KP7-Q2ZM-88RA). A code keeps switching between letters and digits; a name does not.
-    const plain = word.replace(/[-_]/g, '');
-    const switches = plain.split('').filter((c, i) => i > 0 && /\d/.test(c) !== /\d/.test(plain[i - 1])).length;
-    return plain.length >= 8 && switches >= 3;
-  }
-  if (WELL_KNOWN.test(word)) return false;
-  const digits = (word.match(/\d/g) || []).length;
-  const mixedPart = word.split(/[-_]+/).some((part) => part.length >= 4 && /[A-Za-z]/.test(part) && /\d/.test(part) && !/^v\d+$/i.test(part));
-  // ("40-character" and "top-10" have one separator: a made-up phrase has more parts.)
-  const separators = (word.match(/[-_]/g) || []).length;
-  return (digits >= 2 && separators >= 2) || (/[a-z]/.test(word) && /[A-Z]/.test(word) && word.length >= 8) || mixedPart;
+  const plain = word.replace(/[-_]/g, '');
+  if (/^[A-Z0-9_-]+$/.test(word)) return plain.length >= 8 && switches(plain) >= 3;
+  if (plain === word) return switches(word) >= 3;
+  return word.split(/[-_]+/).some((part) => part.length >= 4 && switches(part) >= 2);
 }
 function madeUpWordsNearASecretWord(text) {
   // (Sentences end at a full stop, "!" or "?" followed by a space: not inside "River!Stone2021".)
@@ -119,6 +116,11 @@ function saidInWords(text) {
     const tail = (value.match(/[.!?),]+$/) || [''])[0];
     const core = value.slice(0, value.length - tail.length);
     return looksLikeAValue(core) && !core.includes(MARK) && !core.includes('/') ? `${lead}${MARK}${tail}` : all;
+  });
+  out = out.replace(SAID_NEXT, (all, lead, found) => {
+    const tail = (found.match(/[!?]+$/) || [''])[0];
+    const word = found.slice(0, found.length - tail.length);
+    return !word.includes(MARK) && (aPhraseWithADigit(word) || looksMadeUp(word)) ? `${lead}${MARK}${tail}` : all;
   });
   out = out.replace(SAID_TYPED, (all, verb, value, rest) => (looksLikeAValue(value) && !value.includes(MARK) && !value.includes('/') ? `${verb}${MARK}${rest}` : all));
   return madeUpWordsNearASecretWord(out);
@@ -246,4 +248,10 @@ function scrubberFor(projectDir) {
   return (text) => scrub(text, secrets);
 }
 
-module.exports = { scrub, scrubberFor, knownSecrets, parseEnvFile, MARK };
+// Would this one word be changed by the scrubber, wherever it stands? Asked about ids:
+// an id is a file name and is quoted in commands, so it has to come through untouched.
+function wouldBeRemoved(word, secrets) {
+  return scrub(word, secrets) !== word || looksMadeUp(word);
+}
+
+module.exports = { scrub, scrubberFor, knownSecrets, wouldBeRemoved, parseEnvFile, MARK };

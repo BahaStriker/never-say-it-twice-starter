@@ -10,6 +10,7 @@ const path = require('path');
 const record = require('./record');
 const { git, today } = require('./project');
 const { regenerate } = require('./generate');
+const { findItem } = require('./own-files');
 const { importLines } = require('./imports');
 
 // The reason an end condition is met, or null while it is not.
@@ -196,10 +197,17 @@ function staleReason(rec, root) {
   return null;
 }
 
+function lineStillStands(rec, root) {
+  try { return findItem(fs.readFileSync(path.join(root, rec.origin), 'utf8').split('\n'), rec.origin_line) !== -1; } catch { return false; }
+}
+
 // Checks one rule. Returns the updated record when it ended, went stale, or came back
 // (its code is there again, after a branch switch for instance); else null.
 function check(rec, root) {
-  if (rec.status === 'stale' && !staleReason(rec, root) && !(rec.origin && / moved to /.test(rec.ended_reason))) {
+  // Its code is there again. (A line of the project's own that was rewritten to a new path
+  // after a committed move is tracked by a record of its own; the old one stays as it is.
+  // A line that still stands as it was, after a move that was undone, counts again.)
+  if (rec.status === 'stale' && !staleReason(rec, root) && (!(rec.origin && / moved to /.test(rec.ended_reason)) || lineStillStands(rec, root))) {
     return record.write(root, { ...rec, status: 'active', ended_reason: '' });
   }
   if (rec.status !== 'active') return null;

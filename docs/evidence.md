@@ -128,10 +128,13 @@ Still open in round 2: one folder rule ("examples anywhere under docs must use m
 data") is written down for the whole project, because "docs" alone is too common a word
 to take for a folder.
 
-To check that the wider secret patterns do not eat ordinary text, 1,379 lines without
-secrets (the wording lists, both blind rounds' other prompts, a real project's
-`AGENTS.md`, this repo's README, notes and docs) were run through the scrubber: one line
-changed, and that line holds an example that looks like a PIN on purpose.
+To check that the wider secret patterns do not eat ordinary text, 1,473 lines without
+real secrets (the wording lists, both blind rounds' other prompts, a real project's
+`AGENTS.md`, this repo's README, notes and docs) were run through the scrubber: two lines
+changed, and both quote a secret as an example. A first version of the wider patterns
+did eat ordinary names: a branch called `auth-rewrite-2026` in a rule about auth, and
+the plugin's own id for a rule about tokens with a number in it. That was found in
+review before the closing runs, and `tests/unit/ids-and-names.test.js` covers it.
 
 ## A real project that is not JavaScript
 

@@ -91,6 +91,38 @@ whole list.
   spaces") are not caught. That is on purpose: a project has many rules that differ in
   one number and do not contradict each other.
 
+## Secrets said in words, and ends said in words
+
+- **A plain word used as a password is not caught** when it is said without quotes and
+  without "=" ("the password is swordfish"): after "is" the value has to look like one (a
+  digit, a symbol, mixed case).
+- **The wider net can remove a word that is not a secret**: in a sentence that speaks of a
+  password, token, key or code, a word that mixes letters and digits the way a generated
+  token does (`mm_tok_4h7k2p`) is removed, and so is a three-part phrase with a digit
+  that stands right after such a word. Names are left alone: `auth-rewrite-2026`,
+  `loginV2Handler`, `token-service-v2`, `HMAC-SHA256`. On 1,473 lines of ordinary text
+  the scrubber changed two, both of which quote a secret as an example.
+- **A value of fewer than four characters from `.env`** is removed only where it stands
+  alone, so that a PIN of `12` does not take the month out of every date.
+- **An end said in words is turned into a date by simple arithmetic**: "for the next two
+  weeks" is 14 days from today, a sprint counts as 14 days and a month as 30, "after the
+  15th" is the next 16th, a date without a year is the next time that day comes. Anything
+  else ("once v2 ships", "while the audit is running") is kept as words and pointed out,
+  not checked.
+- **The reason is taken from the next sentence** only when that sentence is labelled
+  ("Rationale: ..."), says what went wrong, or tells of something that happened and is not
+  about the speaker. A reason given two sentences later is not found; the record then
+  says "not stated by the user" until Claude completes it.
+
+## Merges and moves
+
+- **A squash merge of a branch that was deleted before any session saw it** is only
+  recognised when the squash commit's subject names the branch and says "squash" or
+  "merge", or ends in a pull request number.
+- **A move that is not committed** is found when the new file has the same content as the
+  old file's last committed version, or is the only new or changed file of that name.
+  Moved and renamed and edited at once, it is reported as missing.
+
 ## The rest
 
 - **The first-session message repeats** in a project where there is nothing to track,

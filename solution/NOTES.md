@@ -460,3 +460,17 @@ Changes made in the review round (each with a test that failed first):
     that tells of something that happened; a label before a colon ("Decision for the
     record:") is not a clause of the rule. A rule may stand before a question in the same
     prompt: only the sentence that is a question is skipped, not the whole prompt.
+58. **Names are not secrets, and ids must come through the scrubber untouched.** The
+    first version of the wider net (note 56) took "two digits and three parts" for made
+    up, which also fits `auth-rewrite-2026` and the plugin's own ids: a rule about tokens
+    with a number in it got `id: [removed]`. Now the net looks at how letters and digits
+    mix: a symbol inside the word, a part that switches between letters and digits at
+    least twice, an unbroken word that switches three times, or all capitals of eight or
+    more that switch three times. A three-part phrase with a digit counts only right
+    after the secret word ("the admin password Quartz-Finch-73"). `record.write` asks the
+    scrubber whether it would touch an id and only then makes a new one, so an id that is
+    fine never changes; an id given by hand is refused only when it names a kind of
+    secret followed by what looks like its value.
+59. **A line of the project's own is rewritten to a new path only for a committed move.**
+    For a move that is not committed the rule says "moved to X" and the line stays; when
+    the move is undone, the rule counts again and the file was never touched.

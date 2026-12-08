@@ -13,6 +13,7 @@ const { safeWrite } = require('./safe-write');
 const { scrubberFor } = require('./scrub');
 const supersede = require('./supersede');
 const priority = require('./priority');
+const { git } = require('./project');
 
 const { START, END, claudeMdPath, agentsMdOnly, launchFiles, ownFiles, ownItems, findItem, bulletOf } = require('./own-files');
 
@@ -21,6 +22,9 @@ const NOTE = '<!-- Written from .claude/memory/ by precedent. Change a rule with
 const globsOf = (rec) => rec.applies_to.filter((s) => s !== 'all' && !s.startsWith('task:'));
 const isProjectWide = (rec) => rec.applies_to.includes('all');
 const isPathScoped = (rec) => !isProjectWide(rec) && globsOf(rec).length > 0;
+
+// Is this path as it is in the last commit? (Nothing staged, changed or untracked there.)
+const isCommitted = (root, rel) => git(root, ['status', '--porcelain', '--', rel]) === '';
 
 const readOr = (file, fallback) => { try { return fs.readFileSync(file, 'utf8'); } catch { return fallback; } };
 
@@ -120,7 +124,9 @@ function syncOwnLines(root) {
         replacement = supersede.rewritten(rec.origin_line, by);
       } else if (by && by.status === 'active' && by.supersedes === rec.id) {
         replacement = null; // replaced on purpose by a rule that lives elsewhere
-      } else if (moved && rec.origin_line.includes(moved[1]) && fs.existsSync(path.join(root, moved[2]))) {
+      } else if (moved && rec.origin_line.includes(moved[1]) && fs.existsSync(path.join(root, moved[2])) && isCommitted(root, moved[2])) {
+        // (Only for a move that is committed. One that is not may be undone in a moment,
+        // and the line would then name a path that does not exist.)
         replacement = rec.origin_line.split(moved[1]).join(moved[2]);
       }
       if (replacement !== rec.origin_line) put(at, rec.origin_line, replacement);

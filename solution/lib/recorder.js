@@ -69,6 +69,9 @@ const USAGE = `precedent: the project's memory, kept in .claude/memory/
 
 class Problem extends Error {}
 
+// An id given by hand that names a kind of secret, and what follows that word.
+const NAMES_A_SECRET = /(?:^|-)(pass(?:word|wd|phrase|code)?|pw|pwd|pin|tokens?|keys?|secrets?|credentials?|auth)-(.+)$/;
+
 function parseArgs(argv) {
   const command = argv[0];
   if (!command || !FLAGS[command]) throw new Problem(`unknown command "${command || ''}". Run: precedent help`);
@@ -142,8 +145,11 @@ function cmdRecord(root, flags) {
     if (twin) { rec = twin; note = ` (same rule as the existing record, updated instead of added)`; }
   }
   const isNew = !rec;
-  // (An id that names a secret is not taken: the id is then made from the rule as it is kept.)
-  if (isNew) rec = { ...record.blank(), id: flags.id && record.safeId(root, flags.id, '') === flags.id ? flags.id : '', said_by: 'Claude', date: stamp() };
+  // (An id that holds a secret, or that names a kind of secret followed by what looks like
+  // its value, as in "door-pin-4821", is not taken: the id is then made from the rule as kept.)
+  const holdsAValue = (id) => { const m = id.match(NAMES_A_SECRET); return Boolean(m) && (/\d.*\d/.test(m[2]) || /^\d+$/.test(m[2])); };
+  const takeId = flags.id && record.safeId(root, flags.id, '') === flags.id && !holdsAValue(flags.id);
+  if (isNew) rec = { ...record.blank(), id: takeId ? flags.id : '', said_by: 'Claude', date: stamp() };
 
   for (const [flag, key, max] of [['rule', 'rule', 240], ['why', 'why', 300], ['source', 'source', 240],
     ['kind', 'kind', 20], ['enforce', 'enforce', 10], ['said-by', 'said_by', 90], ['supersedes', 'supersedes', 61]]) {
