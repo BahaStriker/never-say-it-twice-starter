@@ -66,7 +66,7 @@ function everything(dir, skip = []) {
 // Probes that the items still to come will fix: run and reported, but not counted as failures yet.
 // (After item 2 the hooks keep probes 1, 2 and 6 clean; what still fails here is Claude
 // saying the secret again in words of its own, without the telling word: item 4.)
-const NOT_YET = { 1: 'item 4', 2: 'item 4', 6: 'item 4', 8: 'item 3' };
+const NOT_YET = { 1: 'item 4', 2: 'item 4', 6: 'item 4' };
 
 CASES.forEach(([prompt, secrets, readable], i) => {
   test(`probe ${i + 1}: ${secrets.length ? 'the secret is in nothing that is kept' : 'an ordinary number is kept as written'}`, { todo: NOT_YET[i + 1] ? `fixed by ${NOT_YET[i + 1]}` : false }, (t) => {

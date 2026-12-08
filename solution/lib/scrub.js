@@ -22,6 +22,10 @@ const SHAPES = [
   [/npm_[A-Za-z0-9]{30,}/g, MARK],
   [/AKIA[0-9A-Z]{16}/g, MARK],
   [/xox[abprs]-[A-Za-z0-9-]{10,}/g, MARK],
+  // Webhook URLs: whoever has one can post. They go as a whole. (What ends the sentence stays.)
+  [/https?:\/\/hooks\.slack\.com\/(?:services|workflows|triggers)\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, MARK],
+  [/https?:\/\/(?:[\w-]+\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, MARK],
+  [/https?:\/\/[\w.-]*webhook\.office\.com\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, MARK],
   // user:password in a URL. The scheme and the host stay readable.
   [/([a-z][a-z0-9+.-]*:\/\/)[^\/\s:@]+:[^\/\s@]+@/gi, '$1' + MARK + '@'],
   [/\b(Bearer)\s+[A-Za-z0-9._~+\/-]{20,}=*/gi, '$1 ' + MARK],
@@ -125,8 +129,14 @@ function valuesInSentencesAboutASecret(text, known) {
   // (Sentences end at a full stop, "!" or "?" followed by a space: not inside "River!Stone2021".)
   return text.split(/(?<=[.!?]\s)|(?<=\n)/).map((sentence) => {
     if (!ABOUT_A_SECRET.test(sentence)) return sentence;
+    // A URL with a long random part in its path or query (a signed link, a hook of some
+    // other service) goes as a whole.
+    const withoutSecretUrls = sentence.replace(/https?:\/\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, (url) => {
+      const rest = url.replace(/^https?:\/\/[^\/?#]+/i, '');
+      return rest.split(/[\/?&=#.:_-]+/).some((part) => part.length >= 20 && /[A-Za-z]/.test(part) && /\d/.test(part)) ? MARK : url;
+    });
     // Whole words only, and not part of a path, a file name, a URL or a version.
-    return sentence.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, found) => {
+    return withoutSecretUrls.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, found) => {
       // What ends the sentence is not part of the word.
       const tail = (found.match(/[!?]+$/) || [''])[0];
       const whole = found.slice(0, found.length - tail.length);

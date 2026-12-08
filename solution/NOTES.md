@@ -497,3 +497,9 @@ Changes made in the review round (each with a test that failed first):
     admin / X" and "login is root:X" are pairs: the second half goes whatever it looks
     like, the first stays when it is an everyday account name. In `NAME=value` the name
     stays and the value is what is looked at.
+62. **A webhook URL is a secret as a whole.** Slack (`hooks.slack.com/services/...`),
+    Discord (`.../api/webhooks/...`) and Teams (`*.webhook.office.com/...`) webhook URLs
+    are removed wherever they stand. Any other URL with a part of twenty or more mixed
+    letters and digits in its path or query is removed as a whole when the sentence is
+    about a secret (a signed link, a hook of some other service). What ends the sentence
+    after the URL stays.
