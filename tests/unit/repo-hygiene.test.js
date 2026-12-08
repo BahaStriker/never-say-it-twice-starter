@@ -10,8 +10,22 @@ const { execFileSync } = require('child_process');
 const secrets = require('../helpers/fake-secrets');
 const REPO = path.join(__dirname, '..', '..');
 
-test('no committed file holds a planted secret literally', () => {
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter(Boolean);
+// The files git knows about, or null when these tests run from a copy that is not a git
+// checkout of this repo (an unpacked archive, say).
+function filesGitKnows() {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (fs.realpathSync(top) !== fs.realpathSync(REPO)) return null;
+    return execFileSync('git', ['ls-files', '-co', '--exclude-standard'], { cwd: REPO, encoding: 'utf8' }).split('\n').filter(Boolean);
+  } catch { return null; }
+}
+
+test('no committed file holds a planted secret literally', (t) => {
+  const files = filesGitKnows();
+  if (!files) {
+    t.skip('this copy is not a git checkout, so there are no committed files to look at; run the tests from a clone to check this');
+    return;
+  }
   const values = Object.entries(secrets).map(([name, value]) => [name, typeof value === 'function' ? value.call(secrets) : value]);
   const found = [];
   for (const file of files) {
