@@ -192,7 +192,7 @@ it exists. More in [docs/limits.md](docs/limits.md).
 | The same on Claude Code's default model at the time (`claude-fable-5-2`) | 21 of 21 pass |
 | The same seven scenarios once more after the independent check, commit `f0d7e78` (`sonnet`) | 7 of 7 pass |
 | And once more after the secret probe, commit `5acf478` (`sonnet`) | 7 of 7 pass |
-| And once more on the final code, after the lowercase rule, commit `65b5703` (`sonnet`) | 7 of 7 pass |
+| And once more on the final code, after the lowercase rule, commit `b037aa3` (`sonnet`) | 7 of 7 pass |
 | 24 sentences that should be kept, each said in passing in a real session (at commit `2e21d53`) | 24 of 24 kept |
 | 12 sentences that must not become a rule (same run) | 0 of 12 became one |
 | Two blind rounds: 40 prompts each, written by a fresh subagent that had not seen the plugin's code or wording lists; scored offline | As first met: rules written down or shown 20 of 20 and 20 of 20; one-offs wrongly written down 3 and 1 of 15; secrets kept 1 and 1 of 5. Now: 0 and 0 |

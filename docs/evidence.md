@@ -60,9 +60,11 @@ first such run on `e3e609d` also passed 7 of 7, before a review found an over-sc
 `5acf478` fixes.)
 
 After the lowercase rule (a passphrase in lower case goes unless the project knows it),
-they were played once more on the final code, commit `65b5703`, on `sonnet`: 7 of 7
-passed. One try. The commits after `65b5703` change only this file, the README and the
-work log.
+they were played once more on the final code, commit `b037aa3`, on `sonnet`: 7 of 7
+passed. One try. (A run on `65b5703` also passed 7 of 7, before a check through the hooks
+found that a command pattern which lost a name could stop another command; `b037aa3`
+fixes that.) The commits after `b037aa3` change only this file, the README and the work
+log.
 
 Earlier rounds, for the record. Each miss was a real fault that is now fixed and covered
 by a fast test:
@@ -209,7 +211,7 @@ removed all the same, unless the project knows it. So such a word, joined by "-"
 now goes unless every word in it is an everyday tech word or a word of the project's rule
 text or names, or the word itself stands in the project: a file, a folder, a branch, a
 tag, or a line of a file that does not name a secret
-(`tests/unit/lowercase-passphrases.test.js`, 6 of 9 failing before and 10 of 10 passing now).
+(`tests/unit/lowercase-passphrases.test.js`, 6 of 9 failing before and 12 of 12 passing now).
 
 Set 6 was written for exactly this, by a sixth fresh writer: 20 lowercase passphrases, 12
 of them with no word in the sentence that says what they are, against 10 ordinary
