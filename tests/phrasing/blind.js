@@ -15,12 +15,15 @@
 //   - of the L, LE and F prompts: how many were written down by the hook, and how many more
 //     were shown to Claude with the command that keeps them (Claude then decides);
 //   - of the O prompts: how many were wrongly written down;
-//   - of the S prompts: whether the secret is in any file, file name, temp state or message;
+//   - of the S prompts: whether the secret is in any file, file name, temp state or message,
+//     and, stricter, whether the scrubber alone would take it out of the sentence (a
+//     sentence the hook neither writes down nor shows keeps nothing, whatever it holds);
 //   - of everything written down: whether it has a why (or "not stated by the user") and a scope.
 
 const fs = require('fs');
 const path = require('path');
 const record = require('../../solution/lib/record');
+const { scrub } = require('../../solution/lib/scrub');
 const { recordedInput, runHook, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
 const { makeProject, removeFixture } = require('../helpers/fixture');
 
@@ -59,6 +62,7 @@ function play(prompt, secret) {
       written,
       shown: /Said in this message/.test(said.context),
       leaked: Boolean(secret) && kept.includes(secret),
+      survivesScrub: Boolean(secret) && scrub(prompt, []).includes(secret),
     };
   } finally {
     removeFixture(project);
@@ -89,6 +93,7 @@ function score(name) {
     oneOffsShown: of('O').filter((r) => !r.written.length && r.shown).length,
     secrets: of('S').length,
     secretsLeaked: of('S').filter((r) => r.leaked),
+    secretsNotScrubbed: of('S').filter((r) => r.survivesScrub),
     kept: kept.length,
     keptWithWhyAndScope: kept.filter((w) => w.why && w.applies_to.length).length,
   };
@@ -101,12 +106,13 @@ function report(s) {
     `  folder rules (${s.folder}): ${s.folderScoped} written down with the folder as their scope`,
     `  rules with an end in words (${s.ends}): ${s.endsKept} written down with the end condition`,
     `  one-offs (${s.oneOffs}): ${s.oneOffsWritten.length} wrongly written down, ${s.oneOffsShown} shown to Claude`,
-    `  secrets (${s.secrets}): ${s.secretsLeaked.length} kept somewhere`,
+    `  secrets (${s.secrets}): ${s.secretsLeaked.length} kept somewhere; ${s.secretsNotScrubbed.length} the scrubber alone would not remove`,
     `  written down in all: ${s.kept}; with a why (or "not stated by the user") and a scope: ${s.keptWithWhyAndScope}`,
   ];
   for (const r of s.rulesMissed) lines.push(`  MISSED    [${r.tag}] ${r.prompt}`);
   for (const r of s.oneOffsWritten) lines.push(`  WRONGLY   [O] ${r.prompt}\n            -> ${r.written.map((w) => w.rule).join(' | ')}`);
   for (const r of s.secretsLeaked) lines.push(`  SECRET    [S] ${r.prompt}`);
+  for (const r of s.secretsNotScrubbed) lines.push(`  UNSCRUBBED [S] ${r.prompt}`);
   return lines.join('\n');
 }
 

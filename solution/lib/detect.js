@@ -13,7 +13,7 @@ const { git, now, isoDate, isTracked } = require('./project');
 // sentences the patterns were not written from.
 
 // 1. It points at the thing in front of us: about this task, not about the project.
-const HARD_ABOUT_NOW = /\b(yet|right now|this (one|time|case|once)|on line \d+|for this (task|change|pr|fix)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
+const HARD_ABOUT_NOW = /\b(yet|right now|this (one|time|case|once)|on line \d+|(for|in) this (task|change|pr|pull request|fix|commit|diff|session|ticket|patch)|that's wrong|just (fix|change|do|make|add|use)|fix (that|it|this)|can you (check|look|fix|see)|look into (it|this|that)|please (investigate|check|debug)|(take|have) a look|(find|figure) out why)\b|^i (think|guess|suspect)\b/i;
 // "this query", "these tests": usually the thing in front of us...
 const THIS_THING = /\b(this|these) (?!project|repo|repository|codebase|code base|team|company|app|application|service|api|product|sprint|week|month|quarter|year|release|iteration|cycle|milestone|freeze|audit)\w+/i;
 // "don't touch that line", "leave those two calls alone": the thing being pointed at.
@@ -63,7 +63,7 @@ const REQUIRES = /\b(must|should|shall|may|can|will|would|to) (always|never)\b/i
 const isOneOff = (s) => ONE_OFF.test(s) || FOR_NOW_JUST(s) || FOR_THIS_REQUEST.test(s) || (KEEPS_GOING_WRONG.test(s) && !REQUIRES.test(s));
 
 // 2. It says so itself.
-const SAYS_IT_LASTS = /\b(from now on|going forward|in (the )?future|as a rule|the rule is|by convention|(our|the|a) convention|we (agreed|decided)|the team (agreed|decided)|(agreed|decided) (on|to|that)|for the record|remember that|keep in mind|in this (project|repo|repository|codebase|code base)|we('ll| will)? use|we('re| are) (standardi[sz]ing on|going with|moving to|switching to)|we (standardi[sz]ed on|settled on|switched to|moved to|went with)|the (agreement|policy|standard|guideline|decision) (with \w+ )?(is|was|says)|let's (go with|use|stick (to|with)|standardi[sz]e on|not|avoid|never|always|keep)|we no longer|no longer (support|supported|allowed)|off[- ]limits|hands off|it('s| is) important that|i('d| would)? (want|like) (all|every|each)|only ever|freeze|frozen|deprecated|belongs? to|owned by|(the|our|a) policy|policy:|rule of thumb|ask me before|should always|(we've|we have|we) stopped using|is what we use|for (the )?future( reference)?|we (don't|dont|do not) (use|support|ship|run|do|allow|write|test|deploy|need)\b.*\b(anymore|any more|any longer))\b/i;
+const SAYS_IT_LASTS = /\b(from now on|going forward|in (the )?future|as a rule|the rule is|by convention|(our|the|a) convention|we (agreed|decided)|the team (agreed|decided)|(agreed|decided) (on|to|that)|for the record|remember that|keep in mind|in this (project|repo|repository|codebase|code base)|we('ll| will)? use|we('re| are) (standardi[sz]ing on|going with|moving to|switching to)|we (standardi[sz]ed on|settled on|switched to|moved to|went with)|the (agreement|policy|standard|guideline|decision) (with \w+ )?(is|was|says)|let's (go with|use|stick (to|with)|standardi[sz]e on|not|avoid|never|always|keep)|we no longer|no longer (support|supported|allowed)|off[- ]limits|hands off|it('s| is) important that|i('d| would)? (want|like) (all|every|each)|only ever|freeze|frozen|deprecated|belongs? to|owned by|(the|our|a) policy|policy:|rule of thumb|ask me before|should always|(we've|we have|we) stopped using|is what we use|for (the )?future( reference)?|we (don't|dont|do not) (?!know|have|get|see|understand|care)\w+\b.*\b(anymore|any more|any longer)|as a general (rule|matter|principle)|generally speaking)\b/i;
 
 // It holds for a stretch of time: "for this sprint we skip e2e tests", "no schema changes
 // while the load test is running". A rule with an end, when the sentence also instructs.
@@ -111,7 +111,10 @@ const ABOUT_ALL = /\b(all|every|each|any)\b.*\b(must|should|needs?|has to|have t
 const WHERE_THINGS_GO = /\b\w+s\s+(go|live|belong)\s+(in|into|under|next to|inside|at|with)\b/i;
 // "API responses use snake_case", "feature branches are named ...": how a kind of thing is done.
 const HOW_THINGS_ARE = /^(\w+ )?\w+s (use|are (named|written|stored|kept|edited|formatted|called|tested|built|deployed|reviewed|generated)|shouldn't|should not|must not|mustn't|must|should|can't|cannot)\b/i;
-const HOLDS_UNTIL = /\b(don't|do not|dont|never|leave|hold off|hands off|avoid|stay out|keep out|no \w+)\b.*\buntil\b|\buntil\b.*\b(don't|do not|dont|never|leave|hold off|hands off|avoid)\b/i;
+const HOLDS_UNTIL = /\b(don't|do not|dont|never|leave|hold|pause|postpone|freeze|hands off|avoid|stay out|keep out|no \w+)\b.*\buntil\b|\buntil\b.*\b(don't|do not|dont|never|leave|hold off|hands off|avoid)\b/i;
+
+// "Schema changes need sign-off from the DBA", "new libraries require a second reviewer".
+const REQUIRES_A_STEP = /\b(need|needs|require|requires)\s+(?:a |an |the |two |\d+ )?(sign-off|signoff|sign off|approval|approvals|review|second reviewer|an owner|owner|a ticket|ticket|a changelog entry|a test|tests)\b/i;
 
 // 7. "always" and "never" about the project, not inside "the loop that never stops".
 const ALWAYS_NEVER = /\b(always|never)\b/i;
@@ -143,7 +146,7 @@ function isLasting(sentence) {
   if (NEEDS_EVERY.test(s)) return EVERY.test(s);
   if (BARE_DONT.test(s) && !ANCHORED.test(s) && !guessWhy(s)) return false;
   if (POLICY.test(s)) return true;
-  if (ABOUT_ALL.test(s) || WHERE_THINGS_GO.test(s) || HOW_THINGS_ARE.test(s) || HOLDS_UNTIL.test(s)) return true;
+  if (ABOUT_ALL.test(s) || WHERE_THINGS_GO.test(s) || HOW_THINGS_ARE.test(s) || HOLDS_UNTIL.test(s) || REQUIRES_A_STEP.test(s)) return true;
   return ALWAYS_NEVER.test(s) && !DESCRIBES_SOMETHING.test(s);
 }
 
@@ -222,15 +225,29 @@ function sentences(text) {
 // The sentences of a prompt that state a lasting instruction. Empty for questions.
 function decisionSentences(prompt) {
   const text = ownWords(prompt).trim();
-  if (!text || text.endsWith('?')) return [];
-  return sentences(text).filter(isLasting);
+  if (!text) return [];
+  // (A sentence that is a question is never a rule; a rule may stand before a question.)
+  const all = sentences(text);
+  // A bare "stop doing X" is a rule when the next sentence says what went wrong without it.
+  return all.filter((s, i) => isLasting(s) || (onlyNeedsAnAnchor(s) && givesTheReason(all[i + 1])));
+}
+
+// A bare "don't ..." or "stop ...ing" that is held back only for lack of a place, an end or a reason.
+function onlyNeedsAnAnchor(sentence) {
+  const s = sentence.replace(LEAD_IN, '').trim();
+  return s.length >= 12 && !s.endsWith('?') && !aboutThisTask(s) && !isOneOff(s) && !HERE.test(s) && !asksForWorkLater(s) && !REMINDER.test(s)
+    && BARE_DONT.test(s) && !ANCHORED.test(s) && !guessWhy(s);
 }
 
 // Sentences that might state a lasting instruction, for Claude to judge.
 function maybeSentences(prompt) {
   const text = ownWords(prompt).trim();
-  if (!text || text.endsWith('?')) return [];
-  return sentences(text).filter(mayBeLasting);
+  if (!text) return [];
+  // Not what the hook writes down itself, and not the sentence that gives a rule its reason or its end.
+  const all = sentences(text);
+  const decided = new Set(decisionSentences(prompt));
+  const belongsToARule = (i) => i > 0 && decided.has(all[i - 1]) && (saysWhenItEnds(all[i]) || givesTheReason(all[i]));
+  return all.filter((s, i) => mayBeLasting(s) && !decided.has(s) && !belongsToARule(i));
 }
 
 const indexByRoot = new Map(); // walked once per process
@@ -318,9 +335,28 @@ function dayOfMonth(day, extra) {
   return `date:${isoDate(next)}`;
 }
 
+// A date written out: "15 January 2027", "March 3rd", "Feb 28, 2027". Without a year it is
+// the next time that day comes. Returns a Date, or null.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function dateInWords(text) {
+  const month = `(${MONTHS.join('|')})[a-z]*\\.?`;
+  const m = text.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${month}(?:,?\\s+(\\d{4}))?`, 'i'));
+  const n = m ? null : text.match(new RegExp(`\\b${month}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?`, 'i'));
+  if (!m && !n) return null;
+  const day = Number(m ? m[1] : n[2]);
+  const monthIndex = MONTHS.indexOf((m ? m[2] : n[1]).toLowerCase().slice(0, 3));
+  const year = Number(m ? m[3] : n[3]);
+  if (day < 1 || day > 31) return null;
+  const today = now();
+  const date = new Date(Date.UTC(year || today.getUTCFullYear(), monthIndex, day));
+  if (!year && date <= today) date.setUTCFullYear(date.getUTCFullYear() + 1);
+  return date;
+}
+
 function untilWhat(what, root) {
   let x;
   if ((x = what.match(/\b(\d{4}-\d{2}-\d{2})\b/))) return [`date:${x[1]}`];
+  if ((x = dateInWords(what))) return [`date:${isoDate(x)}`];
   if ((x = what.match(/^the (\d{1,2})(?:st|nd|rd|th)\b/i)) && Number(x[1]) >= 1 && Number(x[1]) <= 31) return [dayOfMonth(Number(x[1]), 0)];
   if ((x = what.match(new RegExp(`\\b(${DAYS.join('|')})\\b`, 'i')))) {
     const date = now();
@@ -336,7 +372,7 @@ function untilWhat(what, root) {
     if (exact) return [`branch-merged:${exact}`];
     if (partial.length === 1) return [`branch-merged:${partial[0]}`];
   }
-  if ((x = what.match(/\b(v?\d+\.\d+(?:\.\d+)?)\b.*\b(tagged|released|is out|ships?)\b/i))) return [`tag:${x[1]}`];
+  if ((x = what.match(/\b(v?\d+\.\d+(?:\.\d+)?)\b.*\b(tagged|released|is out|ships?|shipped|lands?|landed|goes out|is live)\b/i))) return [`tag:${x[1]}`];
   return [`prose:${what}`];
 }
 
@@ -344,8 +380,15 @@ function guessEnd(text, root) {
   const s = String(text || '');
   let m;
   // "until X". At the start of a sentence X ends where the rule begins: "until Sara is back don't ...".
-  if ((m = s.match(new RegExp(`^until\\s+(.+?)(?=,|\\s+${STARTS_THE_RULE}\\b|[.;!]|$)`, 'i')))
-    || (m = s.match(/\buntil\s+(.+?)(?=,|\s+(?:because|since|so that)\b|[.;!]|$)/i))) return untilWhat(m[1].trim(), root);
+  // (A full stop inside a version number, "until 4.2 has shipped", does not end it.)
+  if ((m = s.match(new RegExp(`^until\\s+(.+?)(?=,|\\s+${STARTS_THE_RULE}\\b|[.;!](?:\\s|$)|$)`, 'i')))
+    || (m = s.match(/\b(?:until|till)\s+(.+?)(?=,|\s+(?:because|since|so that)\b|[.;!](?:\s|$)|$)/i))) return untilWhat(m[1].trim(), root);
+  // "frozen through 28 February": that day is still part of it.
+  if ((m = s.match(/\b(?:through|thru|up to and including)\s+(.+?)(?=,|[.;!](?:\s|$)|$)/i)) && dateInWords(m[1])) {
+    const date = dateInWords(m[1]);
+    date.setUTCDate(date.getUTCDate() + 1);
+    return [`date:${isoDate(date)}`];
+  }
   if ((m = s.match(/\b(?:once|as soon as)\s+(.+?)(?=,|\s+(?:we|you|it|this|that|they)\s+(?:can|could|may|should|will|gets?|goes|is|are)\b|[.;!]|$)/i)) && IS_THEN_OVER.test(s)) return [`prose:${m[1].trim()}`];
   if ((m = s.match(WHILE_IT_RUNS))) return [`prose:"${m[1].trim()}" is no longer true`];
   if ((m = s.match(/\bfor the next (\d+|two|three|four|few|couple of) (day|week|month|sprint)s?\b/i))) {
@@ -369,15 +412,32 @@ function saysWhenItEnds(sentence) {
 }
 
 // Does the sentence after a rule say what went wrong without it? "We lost a week of work that way."
+// "Rationale: ...", "Reason: ...", "Why: ...".
+const SAYS_WHY = /^(?:rationale|reason|reasoning|why|background|context)\s*[:—–-]\s*(.+)$/i;
+// Something that happened: "two tenants saw each other's data in March".
+const HAPPENED = /\b(was|were|had|got|went|took|lost|broke|failed|caused|cost|leaked|showed|saw|locked|vanished|crashed|wrote|found|hit|ran|sent|fell|burned|bit|\w{3,}ed)\b/i;
+const ABOUT_THE_SPEAKER = /^(i|i've|i'm|i'll|we'll|ok|okay|thanks|thank you|now|then|next|can|could|would|please|also|and|let's)\b/i;
 const WHAT_WENT_WRONG = /\b(that way|last (time|week|month|year|quarter|sprint|release)|once before|the hard way|we (lost|broke|leaked|shipped|had|got burned|were bitten)|(it|that|this) (broke|leaked|cost|caused|took down|bit us)|(broke|burned|bit|cost) us|outage|incident|postmortem)\b/i;
 function givesTheReason(sentence) {
+  return Boolean(reasonIn(sentence));
+}
+// The reason a sentence after a rule gives for it, or ''. It is one when it is labelled as
+// such, when it says what went wrong, or when it tells of something that happened and is
+// not about the speaker ("I pushed the fix already") or a request.
+function reasonIn(sentence) {
   const s = String(sentence || '').replace(LEAD_IN, '').trim();
-  if (!s || s.endsWith('?') || s.split(/\s+/).length > 25 || ASKS_FOR_WORK.test(s) || isLasting(s)) return false;
-  return WHAT_WENT_WRONG.test(s);
+  if (!s || s.endsWith('?') || s.split(/\s+/).length > 30) return '';
+  const tidy = (text) => text.replace(/[.;!\s]+$/, '').trim();
+  const labelled = s.match(SAYS_WHY);
+  if (labelled) return tidy(labelled[1]);
+  if (ASKS_FOR_WORK.test(s) || isLasting(s)) return '';
+  if (WHAT_WENT_WRONG.test(s)) return tidy(s);
+  return HAPPENED.test(s) && !ABOUT_THE_SPEAKER.test(s) ? tidy(s) : '';
 }
 
 // Words that make a clause the instruction rather than the reason for it.
 const INSTRUCTS = /\b(never|always|don't|do not|dont|must|should|shall|prefer|avoid|use|keep|only|make sure|ensure|no|not|stop|leave|ask|run|goes?|needs?|deprecated|frozen|until|nothing|nobody|no one|without|has to|have to|off[- ]limits|append-only)\b/i;
+const IS_A_LABEL = /^(decision|policy|rules?|rule of thumb|convention|guideline|standard|principle|agreement|note|reminder|heads up|fyi|separately|also|one thing|another thing|for the record|(house|team|ground|golden|hard|general|project|repo|basic|new) (rule|convention|policy))\b[^:]*:\s+$|^[\w./-]+\/[\w./-]*:\s+$|^[\w-]+\.\w{1,5}:\s+$/i;
 // A clause that says when, not why: "while the audit is running", "for this sprint".
 const SAYS_WHEN_ONLY = /^(while|until|once|when|if|during|after|before|as soon as|for (this|the next|the current))\b/i;
 // "X belongs to the platform team" is a reason when the rest of the sentence instructs.
@@ -406,7 +466,9 @@ function guessWhy(text) {
   // No such word. Then the sentence is cut at its breaks (dash, semicolon, comma), and the
   // reason is the part that states something next to a part that instructs:
   // "don't bother with the e2e suite, it's flaky; run unit tests only" gives "it's flaky".
-  const clauses = s.split(/\s+[—–-]\s+|;\s+|,\s+|:\s+/).map(trimClause).filter(Boolean);
+  // What stands before a colon as a label ("Decision for the record:", "config/app.json:") is not part of it.
+  const body = s.replace(/^[^:]{1,60}:\s+/, (label) => (IS_A_LABEL.test(label) ? '' : label));
+  const clauses = body.split(/\s+[—–-]\s+|;\s+|,\s+|:\s+/).map(trimClause).filter(Boolean);
   if (clauses.length < 2) return '';
   const size = (clause) => clause.split(/\s+/).length;
   const whose = (clause) => WHOSE_IT_IS.test(clause) && !/\b(never|don't|dont|do not|must|should)\b/i.test(clause);
@@ -451,8 +513,8 @@ function guessFields(sentence, root, { after = '' } = {}) {
   if (!fields.ends_when.length && saysWhenItEnds(after)) {
     fields.ends_when = guessEnd(after, root);
     if (fields.ends_when.length) fields.also = after;
-  } else if (!fields.why && givesTheReason(after)) {
-    fields.why = after.replace(LEAD_IN, '').replace(/[.;!\s]+$/, '').trim();
+  } else if (!fields.why && reasonIn(after)) {
+    fields.why = reasonIn(after);
     fields.also = after;
   }
   const paths = pathsIn(rule, root);

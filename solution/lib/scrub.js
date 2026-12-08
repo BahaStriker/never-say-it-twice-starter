@@ -43,7 +43,7 @@ const SHAPES = [
 // After "is", "was" or ":" only something that looks like a value is removed (it has a
 // digit or a symbol, mixes cases, or is quoted), so "the token is expired" and "a note on
 // the password: never share it" stay as they are. After "=" anything is a value.
-const SECRET_WORD = '(?:pass(?:word|wd|phrase|code)s?|pin(?:\\s?code)?|tokens?|api[ -]?keys?|keys?|secrets?|credentials?|auth)';
+const SECRET_WORD = '(?:pass(?:word|wd|phrase|code)s?|pin(?:\\s?code)?|tokens?|api[ -]?keys?|keys?|secrets?|credentials?|auth|otp|(?:recovery|backup|access|security|verification|one[- ]time|unlock|door|entry|gate|alarm)\\s+codes?)';
 // "key rotation", "token lifetime", "auth middleware": about the thing, not its value.
 const NOT_A_VALUE_NEXT = '(?!\\s+(?:algorithm|rotation|type|format|length|size|name|prefix|file|path|policy|store|manager|vault|field|column|header|middleware|flow|scheme|provider|server|service|endpoint|url|expiry|lifetime|ttl)\\b)';
 const A_VALUE = '(`[^`\\n]+`|"[^"\\n]+"|\'[^\'\\n]+\'|[^\\s,;"\'`]+)';
@@ -54,6 +54,9 @@ const UNITS = /^ +(?:ms|seconds?|secs?|minutes?|mins?|hours?|days?|weeks?|months
 // "As the passphrase for the archive I used X", "the password ... we chose X".
 const SAID_USED = new RegExp(`\\b(${SECRET_WORD}\\b[^.;!?\\n]{0,40}?\\b(?:I|we)\\s+(?:used|use|chose|picked|set|entered|typed|went with)\\s+)${A_VALUE}`, 'gi');
 
+// "I typed 8842 for the terminal pin", "we entered X as the code".
+const SAID_TYPED = new RegExp(`\\b((?:typed|entered|used|use|set|chose|picked|put|put in|keyed in|punched in)\\s+)([^\\s,;"'\`]+)(\\s+(?:for|as)\\s+(?:(?:the|my|our|a|its)\\s+)?(?:[\\w-]+\\s+){0,2}${SECRET_WORD}\\b${NOT_A_VALUE_NEXT})`, 'gi');
+
 // Anywhere in a sentence that speaks of a password, token, key and the like: a word that
 // looks made up rather than named. It has letters and digits, and either two digits and
 // three parts (Quartz-Finch-73), or upper case, lower case and a digit together, or a part
@@ -63,7 +66,16 @@ const SPEAKS_OF_A_SECRET = new RegExp(`\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`,
 const WELL_KNOWN = /^(sha|md|utf|iso|rfc|aes|rsa|hs|rs|es|ed|oauth|http|https|ipv|base|argon|bcrypt|scrypt|pbkdf|node|python|java|php|ruby|go|issue|pr|ticket|bug|task|story|step|line|page|port|chapter|section|sprint|q[1-4]|h[12]|fy|v)[-_]?\d/i;
 function looksMadeUp(word) {
   if (word.length < 6 || !/[A-Za-z]/.test(word) || !/\d/.test(word)) return false;
-  if (/^[A-Z0-9_-]+$/.test(word) || WELL_KNOWN.test(word)) return false;
+  // A symbol inside it: nobody names things "River!Stone2021".
+  if (/[!@#$%^&*+=~]/.test(word)) return true;
+  if (/^[A-Z0-9_-]+$/.test(word)) {
+    // All capitals is how names are written (HMAC-SHA256, PR-4521) and also how codes are
+    // (4KP7-Q2ZM-88RA). A code keeps switching between letters and digits; a name does not.
+    const plain = word.replace(/[-_]/g, '');
+    const switches = plain.split('').filter((c, i) => i > 0 && /\d/.test(c) !== /\d/.test(plain[i - 1])).length;
+    return plain.length >= 8 && switches >= 3;
+  }
+  if (WELL_KNOWN.test(word)) return false;
   const digits = (word.match(/\d/g) || []).length;
   const mixedPart = word.split(/[-_]+/).some((part) => part.length >= 4 && /[A-Za-z]/.test(part) && /\d/.test(part) && !/^v\d+$/i.test(part));
   // ("40-character" and "top-10" have one separator: a made-up phrase has more parts.)
@@ -71,15 +83,21 @@ function looksMadeUp(word) {
   return (digits >= 2 && separators >= 2) || (/[a-z]/.test(word) && /[A-Z]/.test(word) && word.length >= 8) || mixedPart;
 }
 function madeUpWordsNearASecretWord(text) {
-  return text.split(/(?<=[.!?\n])/).map((sentence) => {
+  // (Sentences end at a full stop, "!" or "?" followed by a space: not inside "River!Stone2021".)
+  return text.split(/(?<=[.!?]\s)|(?<=\n)/).map((sentence) => {
     if (!SPEAKS_OF_A_SECRET.test(sentence)) return sentence;
     // Whole words only, and not part of a path, a file name or a version.
-    return sentence.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g,
-      (all, before, word) => (looksMadeUp(word) ? `${before}${MARK}` : all));
+    return sentence.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, found) => {
+      // What ends the sentence is not part of the word.
+      const tail = (found.match(/[!?]+$/) || [''])[0];
+      const word = found.slice(0, found.length - tail.length);
+      return looksMadeUp(word) ? `${before}${MARK}${tail}` : all;
+    });
   }).join('');
 }
 
-const looksLikeAValue = (v) => /\d/.test(v) || /[!@#$%^&*+~]/.test(v) || /[a-z][A-Z]/.test(v) || (v.match(/[-_]/g) || []).length >= 2;
+// (Something with a letter or a digit in it: not the `**` of Markdown after "Secrets:".)
+const looksLikeAValue = (v) => /[A-Za-z0-9]/.test(v) && (/\d/.test(v) || /[!@#$%^&*+~]/.test(v) || /[a-z][A-Z]/.test(v) || (v.match(/[-_]/g) || []).length >= 2);
 
 function saidInWords(text) {
   let out = text.replace(SAID_AFTER, (all, lead, link, value, next) => {
@@ -102,6 +120,7 @@ function saidInWords(text) {
     const core = value.slice(0, value.length - tail.length);
     return looksLikeAValue(core) && !core.includes(MARK) && !core.includes('/') ? `${lead}${MARK}${tail}` : all;
   });
+  out = out.replace(SAID_TYPED, (all, verb, value, rest) => (looksLikeAValue(value) && !value.includes(MARK) && !value.includes('/') ? `${verb}${MARK}${rest}` : all));
   return madeUpWordsNearASecretWord(out);
 }
 

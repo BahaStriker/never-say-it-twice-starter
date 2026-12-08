@@ -4,7 +4,7 @@ The README has the short table. This is the long version, with the misses.
 
 ## Fast tests
 
-`tests/run`: 160 tests, no model calls, about 20 seconds. They pipe hook inputs recorded
+`tests/run`: 193 tests, no model calls, about 15 seconds. They pipe hook inputs recorded
 from real sessions into the plugin's scripts and look at what comes out and what is
 written. Among them:
 
@@ -80,6 +80,58 @@ are a reviewer's; 12 are the author's, in another style (terse, lower case, typo
   the public API.", "The API always returns JSON.", "This file is generated, never edit
   it by hand.") showed that three filters the author had added swallowed all of them.
   They are in the fast suite now, next to the remarks they must not be confused with.
+
+## Blind rounds
+
+`tests/phrasing/blind-1.txt` and `blind-2.txt`: 40 prompts each, written by a fresh
+subagent that was given only the six jobs and a project layout. It had not seen the
+plugin's code or any of the wording lists; the second had not seen the first round either
+and was told which worn examples to avoid. Each set has 15 lasting rules with a reason
+(5 of them with an end condition in words), 5 rules for a folder, 5 messages that mention
+a made-up secret, and 15 one-off requests made to look like rules. The files are kept
+exactly as written. `node tests/phrasing/blind.js blind-1` plays a set offline: every
+prompt goes through the UserPromptSubmit hook in a fresh project, with no model.
+
+"Written down" means the hook itself wrote a record; "shown" means it handed the sentence
+to Claude with the command that keeps it, and Claude decides.
+
+| | Round 1, as first met | Round 2, as first met (after round 1's fixes) | Both, now |
+|---|---|---|---|
+| Rules written down or shown, of 20 | 20 (15 written, 5 shown) | 20 (16 written, 4 shown) | 20 written |
+| Folder rules written with the folder as scope, of 5 | 5 | 4 | 5 and 4 |
+| End in words kept, of 5 | 0 | 4 | 5 |
+| One-offs wrongly written down, of 15 | 3 | 1 | 0 |
+| One-offs shown to Claude, of 15 | 2 | 3 | 2 and 3 |
+| Secrets kept in a file, a file name, temp state or a message, of 5 | 1 | 1 | 0 |
+| Secrets the scrubber alone would not remove, of 5 | not measured then | 3 | 0 |
+| Written down with a why (or "not stated by the user") and a scope | all 18 | all 17 | all 20 |
+
+Round 2 is the figure that says something about a project the plugin has not seen: the
+patterns had only been changed for what round 1 showed. Both sets are seen now, and
+`tests/unit/blind.test.js` keeps the last column true. What was fixed after each round was
+fixed by kind, with tests that use other sentences (`tests/unit/blind-lessons.test.js`):
+
+- after round 1: an end said without "until" ("once v2 ships we can drop it", "while the
+  audit is running", "for this sprint", "lifts after the 15th"), also in the sentence
+  after the rule; remarks about the thing in front of us ("don't touch that line, just
+  ...", "I can never remember ..."); rules said with a label, with "anymore", or for a
+  stretch of time; the reason when it is given without "because"; and one more way of
+  saying a secret ("as the passphrase ... I used X");
+- after round 2: "i typed 8842 for the terminal pin" (the one secret that was kept, in a
+  message the hook showed to Claude); recovery codes and passwords with a symbol in them,
+  which nothing had kept but the scrubber would not have removed; an end with a version
+  number or a date in words ("until 4.2 has shipped", "through 15 January"); "from now on
+  in this PR"; a bare "stop doing X" followed by what went wrong; and the reason in a
+  following "Rationale: ..." sentence.
+
+Still open in round 2: one folder rule ("examples anywhere under docs must use made-up
+data") is written down for the whole project, because "docs" alone is too common a word
+to take for a folder.
+
+To check that the wider secret patterns do not eat ordinary text, 1,379 lines without
+secrets (the wording lists, both blind rounds' other prompts, a real project's
+`AGENTS.md`, this repo's README, notes and docs) were run through the scrubber: one line
+changed, and that line holds an example that looks like a PIN on purpose.
 
 ## A real project that is not JavaScript
 

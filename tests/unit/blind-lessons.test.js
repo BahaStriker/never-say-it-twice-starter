@@ -123,3 +123,66 @@ test('where a rule applies is read from the rule, not from its reason', (t) => {
   const [tests] = written(t, 'Always run the tests with the --runInBand flag, because the workers run out of memory.');
   assert.deepStrictEqual(tests.applies_to, ['task:tests']);
 });
+
+// --- What round 2 showed, again by kind and with other sentences ----------------------------
+
+test('round 2: a secret that is typed, sent, reset to, or called a code', () => {
+  const clean = (text) => scrub(text, []);
+  const join = (...parts) => parts.join('');
+  const said = {
+    [`i entered ${join('53', '19')} for the gate pin and it still beeps`]: 'i entered [removed] for the gate pin and it still beeps',
+    [`IT sent me the backup code ${join('4KP7-', 'Q2ZM-', '88RA')} for the vault`]: 'IT sent me the backup code [removed] for the vault',
+    [`she reset the admin password to ${join('River!', 'Stone2021')} this morning`]: 'she reset the admin password to [removed] this morning',
+    [`my one-time code is ${join('6628', '41')}`]: 'my one-time code is [removed]',
+    [`we put ${join('7', '204')} as the alarm pin`]: 'we put [removed] as the alarm pin',
+  };
+  for (const [text, expected] of Object.entries(said)) assert.strictEqual(clean(text), expected, text);
+  const untouched = [
+    'The error code is E4012 for a missing invoice.',
+    'Set the retry count to 3 for the token refresh job.',
+    'We use 2 replicas for the auth service.',
+    'I typed 42 for the page size and the list came back empty.',
+    'Tickets PR-4521 and OPS-88 cover the token rotation.',
+    'The status code is 401 when the token has expired.',
+    'Use HMAC-SHA256 and AES256GCM for the session key.',
+  ];
+  for (const text of untouched) assert.strictEqual(clean(text), text);
+});
+
+test('round 2: an end with a version number or a date in words', (t) => {
+  const end = (prompt) => { const [rec] = written(t, prompt); assert.ok(rec, `written down: ${prompt}`); return rec.ends_when; };
+  assert.deepStrictEqual(end('Hold all schema changes until release 3.1 is out, the importer depends on the old columns.'), ['tag:3.1']);
+  assert.deepStrictEqual(end('The pricing module is frozen through 28 February 2027, finance is closing the year.'), ['date:2027-03-01']);
+  const today = now();
+  const march3 = new Date(Date.UTC(today.getUTCFullYear(), 2, 3));
+  if (march3 <= today) march3.setUTCFullYear(march3.getUTCFullYear() + 1);
+  assert.deepStrictEqual(end('No refactors in src/billing until March 3rd, the auditors are reading the code.'), [`date:${isoDate(march3)}`]);
+});
+
+test('round 2: "from now on in this change" is about the change', () => {
+  for (const s of ['great, from now on in this change use the new helper for the other calls too', 'from now on in this commit keep the old name, we rename later']) {
+    assert.deepStrictEqual(detect.decisionSentences(s), [], s);
+  }
+  assert.strictEqual(detect.decisionSentences('From now on in this repo we keep handlers under 50 lines, reviews were getting slow.').length, 1);
+});
+
+test('round 2: more rules the hook writes down itself', () => {
+  const rules = [
+    'we dont cache user profiles anymore, the privacy review said no',
+    'Stop retrying failed payments automatically. We double-charged three customers that way.',
+    'As a general rule, examples in the docs use invented names, since the site is public.',
+    'Schema changes need sign-off from the DBA before they are merged. A missing index took the site down in May.',
+  ];
+  for (const s of rules) assert.strictEqual(detect.decisionSentences(s).length, 1, s);
+  // A bare "stop ..." with nothing after it that says why is still left to Claude.
+  assert.deepStrictEqual(detect.decisionSentences('Stop retrying, I want to read the error first.'), []);
+  assert.deepStrictEqual(detect.decisionSentences('The failing tests need a look before lunch.'), []);
+});
+
+test('round 2: the reason in the next sentence, and a label that is not the rule', (t) => {
+  const why = (prompt) => written(t, prompt)[0].why;
+  assert.strictEqual(why('Decision for the record: uploads go through the virus scanner. Rationale: an infected PDF reached a customer.'), 'an infected PDF reached a customer');
+  assert.strictEqual(why("Cache keys include the tenant id, always. Two tenants saw each other's data in March."), "Two tenants saw each other's data in March");
+  assert.strictEqual(why('Always squash merges. I pushed the fix already.'), 'not stated by the user');
+  assert.strictEqual(why('Always squash merges. Can you also rename the branch?'), 'not stated by the user');
+});

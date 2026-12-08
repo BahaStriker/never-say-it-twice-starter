@@ -449,3 +449,14 @@ Changes made in the review round (each with a test that failed first):
       with two digits and three parts, or mixed case with a digit, or a part mixing
       letters and digits). Not paths, files, versions, dates, all-capitals names or
       well-known names with a number.
+57. **What blind round 2 changed**, again by kind: a secret that is typed or entered
+    ("typed 8842 for the terminal pin"), codes (recovery, backup, one-time, door), an
+    all-capitals code that keeps switching between letters and digits, and a made-up word
+    with a symbol in it; an end with a version number ("until 4.2 has shipped" is a tag)
+    or a date in words ("through 15 January 2027"); "from now on in this PR" is about the
+    PR; "we dont <verb> ... anymore"; "as a general rule"; "X need sign-off / review";
+    a bare "stop doing X" becomes a rule when the next sentence says what went wrong; the
+    reason is also taken from a following "Rationale: ..." or from a following sentence
+    that tells of something that happened; a label before a colon ("Decision for the
+    record:") is not a clause of the rule. A rule may stand before a question in the same
+    prompt: only the sentence that is a question is skipped, not the whole prompt.

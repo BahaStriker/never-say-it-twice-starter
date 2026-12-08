@@ -1,0 +1,43 @@
+# Blind round 2: 40 prompts written by a second fresh subagent, given only the six jobs, a project layout and a list of
+# voices and of worn examples to avoid. It had not seen the plugin's code, its wording lists or round 1. Kept exactly as written.
+# TAG <tab> prompt [<tab> the made-up secret]   L lasting rule, LE with an end in words, F folder rule, S secret, O one-off
+L	Feature flags default to off, always. Last one that shipped enabled showed a half-built checkout to every customer.
+O	Make sure the invoice total test passes before you touch anything else in this change.
+F	Anything under migrations/ is append-only: never edit a migration that was already applied, write a new one instead, because other environments have run the old file.
+S	The staging admin login still takes tulip-garden-47 as its passphrase, so can you check why the session check rejects me after the timeout change?	tulip-garden-47
+O	does orders.js always return 404 when the user doesn't exist, or only sometimes?
+LE	Bump the year in the invoice PDF footer. Separately: no changes to the tax rounding logic until version 4.2 has shipped, finance is reconciling against current numbers and a change breaks their audit.
+L	Please, we decided that each new endpoint gets a version prefix like /v2, because the mobile apps of customers can not update so fast and the old ones are breaking.
+O	For this fix only, don't bother with the front end, just patch the handler.
+L	Can you fix the flaky retry in the payment webhook? Also going forward, retries use exponential backoff with jitter, since fixed intervals hammered the provider and got us throttled.
+O	Build is green again. Every test passed on my machine after the rebase.
+F	In src/ui/components every interactive element needs a visible focus state and an accessible label. We failed the accessibility audit on exactly that.
+S	i typed 8842 for the terminal pin and the card payment test still fails, can u look whats wrong in the invoice test	8842
+LE	Checkout flows are frozen through 15 January 2027, bug fixes only: holiday traffic is peaking and we cannot afford a regression there.
+O	Never mind the lint warning in tax.js, that is not what broke the build.
+L	Thanks so much for the help so far! One thing the team agreed on: user-facing strings should go through the translation helper rather than being hardcoded, since hardcoded text never reaches our translators.
+O	Run the session tests until one fails, I want to catch the flaky one.
+L	btw we dont log customer emails at info level anymore ok, legal says its personal data and the logs go to a 3rd party
+F	the auth folder is off limits for refactors without a security review ok, a session bug there logged everybody out
+O	ok that worked, from now on in this PR give the other two handlers the same treatment
+S	For the sandbox tax service my api key (Kx9mT4vQ2pLw7Zr) goes in the header, yet I am getting 401. Please look how the client reads its settings.	Kx9mT4vQ2pLw7Zr
+LE	While Priya is out on leave, nobody changes the on-call alert thresholds. She is the only one who knows why they are tuned that way.
+O	Only change the label text in Button.jsx this time, leave the styling as it is.
+L	Decision for the record: database indexes are to be created concurrently. Rationale: a plain index build locked the orders table for eleven minutes in production.
+O	why does the cache never get cleared when an order is cancelled?
+L	Again! Stop swallowing errors in empty catch blocks. A failed refund vanished without a trace and support found out from an angry customer.
+F	Could you add the refund route to the endpoint list in the API reference? And as a general matter, examples anywhere under docs must use made-up customer data, since those pages are public.
+O	Would you kindly make sure the README mentions the new refund endpoint? I would like to forward it to our partner this afternoon.
+LE	For the next two sprints we skip the price cache and read straight from the database, because the invalidation bug keeps showing stale prices to customers.
+S	Ops gave me the recovery code 7HQ2-M9XK-44TD and the login flow should accept it but answers invalid. Where is that compared?	7HQ2-M9XK-44TD
+O	don't run the migration yet, I'm still reading the schema
+L	Add pagination to the order history endpoint. And for the record, list endpoints cap page size at 100, that's the convention here, because an unbounded response took the gateway down.
+O	Every test in the billing suite must run for this change, not only the tax ones, I touched a shared helper.
+F	config/services.json: timeouts are in milliseconds, always. Somebody wrote 30 meaning seconds and every payment call timed out after 30 ms.
+O	I always forget, which script do we use for tagging a release?
+L	Team convention we settled on: boolean names start with is, has or should, so that nobody has to open the definition to know what a field holds.
+LE	Please keep the old v1 endpoints answering exactly like today, three partners are still calling them. Once the last partner has switched over, we can delete them.
+O	I have deployed on staging ten minutes before, now we wait only that QA confirms the rate limit fix.
+S	Wojtek changed the database password to Maple!Creek2019 last night and now the migration runner cannot connect. Could you see what else needs updating?	Maple!Creek2019
+L	New third-party libraries need sign-off from a second reviewer before they go in. We got burned by an abandoned one with an unpatched vulnerability.
+O	Should retries be three or five here? Take whatever the existing billing client uses.
