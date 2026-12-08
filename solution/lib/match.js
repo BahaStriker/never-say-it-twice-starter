@@ -95,4 +95,4 @@ function touches(rec, input, root) {
   return null;
 }
 
-module.exports = { touches, pathsInCommand, CHANGES_FILES };
+module.exports = { touches, pathsInCommand, breaksByBeingThere, CHANGES_FILES };

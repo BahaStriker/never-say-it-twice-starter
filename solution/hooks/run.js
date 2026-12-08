@@ -24,6 +24,8 @@ function main() {
   const handler = require(path.join(__dirname, '..', 'lib', 'events', name + '.js'));
   const output = handler(input);
   if (output) process.stdout.write(JSON.stringify(output));
+  // Whatever the handler changed in the record, the one-page INDEX.md follows.
+  require(path.join(__dirname, '..', 'lib', 'index-file.js')).refreshChanged();
 }
 
 try {

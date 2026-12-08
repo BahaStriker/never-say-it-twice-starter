@@ -161,7 +161,8 @@ function readAll(root) {
   let names;
   try { names = fs.readdirSync(memoryDir(root)); } catch { return []; }
   const records = [];
-  for (const name of names.filter((n) => n.endsWith('.md')).sort()) {
+  // (INDEX.md is the one-page summary written by index-file.js, not a rule.)
+  for (const name of names.filter((n) => n.endsWith('.md') && n !== 'INDEX.md').sort()) {
     try {
       const rec = parse(fs.readFileSync(path.join(memoryDir(root), name), 'utf8'));
       if (rec) records.push(rec);
@@ -174,13 +175,24 @@ function read(root, id) {
   try { return parse(fs.readFileSync(fileFor(root, id), 'utf8')); } catch { return null; }
 }
 
+// The projects whose rule files this process has written or removed. Whoever started the
+// process (a hook, the `nsit` command) asks once at the end and rewrites their INDEX.md.
+const changed = new Set();
+function changedProjects() {
+  const roots = [...changed];
+  changed.clear();
+  return roots;
+}
+
 function write(root, rec) {
   safeWrite(fileFor(root, rec.id), serialize(rec), root);
+  changed.add(root);
   return read(root, rec.id);
 }
 
 function remove(root, id) {
   fs.rmSync(fileFor(root, id), { force: true });
+  changed.add(root);
 }
 
 // A short id made from the rule's own words, unique among the ids already taken.
@@ -197,5 +209,5 @@ function makeId(text, taken = []) {
 
 module.exports = {
   KINDS, STATUSES, ENFORCE, SAID_BY, roleOf, userSaid, blank, serialize, parse, describe, oneLine, scopeWords, endWords,
-  sourceWords, readAll, read, write, remove, makeId, fileFor,
+  sourceWords, readAll, read, write, remove, changedProjects, makeId, fileFor,
 };

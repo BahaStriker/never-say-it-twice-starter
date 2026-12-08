@@ -10,6 +10,7 @@ const { projectRoot, today, stamp, isTracked, relative } = require('./project');
 const glob = require('./glob');
 const { scrubberFor } = require('./scrub');
 const { regenerate } = require('./generate');
+const { refreshChanged } = require('./index-file');
 const supersede = require('./supersede');
 const full = (rec) => require('./context').full(rec);
 const { TASKS, pathsIn, guessEnd, bansChanging } = require('./detect');
@@ -291,7 +292,9 @@ function run(argv, cwd) {
     if (command === 'help') return { code: 0, text: USAGE };
     const root = projectRoot(cwd);
     const handler = { record: cmdRecord, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget, list: cmdList, why: cmdWhy }[command];
-    return { code: 0, text: 'nsit: ' + handler(root, flags, rest) };
+    const text = handler(root, flags, rest);
+    refreshChanged(); // the one-page INDEX.md follows every change
+    return { code: 0, text: 'nsit: ' + text };
   } catch (error) {
     if (error instanceof Problem) return { code: 1, text: 'nsit: ' + error.message };
     return { code: 1, text: 'nsit: failed: ' + (error && error.message) };

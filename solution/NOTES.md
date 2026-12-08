@@ -282,3 +282,8 @@ Changes made in the review round (each with a test that failed first):
     is counted in `.claude/memory/.usage.json`, not in the rule's own file, so that a
     rule file changes only when the rule does. Rules for a folder share one rules file
     per folder.
+39. **`.claude/memory/INDEX.md` is the whole record on one page:** rules in force first
+    (status, rule, why, who and when, their words, where, until when, how enforced), then
+    what ended, went stale or was replaced, each with its reason. It is rewritten at the
+    end of every hook and every `nsit` command in which a rule file was written or
+    removed, through the same scrubbing write as everything else.
