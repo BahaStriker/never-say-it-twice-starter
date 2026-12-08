@@ -12,6 +12,7 @@
 
 const record = require('../record');
 const state = require('../state');
+const usage = require('../usage');
 const conditions = require('../conditions');
 const { projectRoot } = require('../project');
 const { regenerate } = require('../generate');
@@ -39,6 +40,7 @@ module.exports = function preToolUse(input) {
     hits.push({ rec: rec.unused ? record.write(root, { ...rec, unused: 0 }) : rec, how });
   }
   if (over.length) regenerate(root);
+  usage.bump(root, hits.map((hit) => hit.rec.id));
 
   const session = state.load(input.session_id);
   const stop = hits.filter((hit) => hit.how === 'breaks' || !session.shown.includes(hit.rec.id));

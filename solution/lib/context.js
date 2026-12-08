@@ -23,16 +23,16 @@ function recorderHelp() {
 }
 
 // What a new session is told.
-function sessionSummary(records, { promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
+// `wide` are the rules for the whole project that are shown in full (the most important
+// ones, see priority.js) and `more` is how many others there are.
+function sessionSummary(records, { wide = [], more = 0, promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
   const active = records.filter((r) => r.status === 'active');
-  // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
-  // repeated. Everything the record added is, with who said it, when and why.
-  const wide = active.filter((r) => isProjectWide(r) && r.said_by !== 'CLAUDE.md');
   const scoped = active.filter((r) => !isProjectWide(r) && r.said_by !== 'CLAUDE.md').length;
   const lines = [];
   if (wide.length) {
     lines.push(`${TAG} Project memory. These rules were agreed for this project and are in force:`);
     lines.push(...wide.map(full));
+    if (more) lines.push(`${more} more rule${more === 1 ? ' is' : 's are'} in force and kept in .claude/memory/. Each is brought up, or stops the action, where it applies; \`nsit list\` shows them all.`);
   } else {
     lines.push(`${TAG} Project memory is on.${active.length ? '' : ' No rules are in force right now.'}`);
   }

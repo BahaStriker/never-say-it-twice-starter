@@ -11,6 +11,7 @@ const { regenerate, isProjectWide, launchFiles } = require('../generate');
 const { importLines } = require('../imports');
 const { leavesNoDoubt } = require('../detect');
 const { sessionSummary } = require('../context');
+const priority = require('../priority');
 
 module.exports = function sessionStart(input) {
   const root = projectRoot(input.cwd);
@@ -54,12 +55,18 @@ module.exports = function sessionStart(input) {
     records = record.readAll(root);
   }
   let overrides = [];
+  // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
+  // repeated. What the record added is told, with who said it, when and why: the most
+  // important rules in full, the others as a count. Those come up where they apply.
+  const tell = () => priority.split(records.filter((r) => r.status === 'active' && isProjectWide(r) && r.said_by !== 'CLAUDE.md'), root);
+  let told = tell();
   if (records.length) {
     // Has anything ended, or lost the code it refers to, since last time?
     const changed = [...imported.replaced, ...imported.removed, ...conditions.review(root)];
     regenerate(root);
     importLines(root);
     records = record.readAll(root);
+    told = tell();
     // A stale line that still stands in a file Claude has just read is pointed out every time.
     const standing = records.filter((r) => r.status === 'stale' && r.origin && !changed.some((c) => c.id === r.id) && !/ moved to /.test(r.ended_reason));
     overrides = [...changed, ...standing].map(conditions.overrideLine);
@@ -68,14 +75,14 @@ module.exports = function sessionStart(input) {
     // in CLAUDE.md or in a file it imports.
     const session = state.load(input.session_id);
     const atLaunch = launchFiles(root);
-    const shown = records.filter((r) => r.status === 'active' && (isProjectWide(r) || atLaunch.includes(r.origin))).map((r) => r.id);
+    const shown = records.filter((r) => r.status === 'active' && (told.shown.includes(r) || atLaunch.includes(r.origin))).map((r) => r.id);
     if (shown.length || session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown, pending: [] }, root);
   }
 
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
+      additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
     },
   };
 };

@@ -264,3 +264,21 @@ Changes made in the review round (each with a test that failed first):
     the failed command is not where the lesson applies.
 34. **Two extensions:** `nsit why <path>`, and a count of sessions in which a rule did not
     come up, with a pointer in the summary after 20.
+35. **A lesson that only changes how a command is started** ("use `uv run pytest`, not
+    `pytest`") concerns a written line only where a command starts with the old way, and
+    corrects that line where it stands. Found on the public Python repo, whose own file
+    names `pytest` in five lines that are right as they are.
+36. **A lesson is about the command, not the file it was run on:** shared trailing paths
+    and options are left out, `uv run`, `poetry run`, `bundle exec` and the like count as
+    ways of starting a command, and several failed ways with one fix make one lesson.
+37. **A lesson the project's own files already state is not written out again.** It stays
+    in the record and in force.
+38. **The files stay short on a long project.** At most twelve rules for the whole project
+    are written into `CLAUDE.md` and told at session start: those that block, then those
+    broken before, then those that come up most, then the newest. The rest are one line
+    with their number. They are enforced all the same: a rule with a trigger stops the
+    action where it applies, and a rule without one comes back with a message that is
+    about what it is about (closest fit first, eight at most). How often a rule came up
+    is counted in `.claude/memory/.usage.json`, not in the rule's own file, so that a
+    rule file changes only when the rule does. Rules for a folder share one rules file
+    per folder.

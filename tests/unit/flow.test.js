@@ -179,5 +179,11 @@ test('a statement the patterns are unsure about is shown to Claude with the comm
   const kept = runNsit(project, ['record', '--rule', 'Store money as integer cents.', '--why', 'Floats caused rounding bugs.',
     '--source', 'Money is stored as integer cents, floats caused rounding bugs last year.', '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(kept.code, 0, kept.out);
+  // (Claude runs the recorder through Bash, so the session knows it has read the rule.)
+  runHook('PostToolUse', input('post-bash', { tool_input: { command: 'nsit record --rule "Store money as integer cents."' }, tool_response: { stdout: kept.out } }));
   assert.strictEqual(prompt('Money is stored as integer cents, floats caused rounding bugs last year.').stdout, '');
+  // In a session that has not been shown the rule, it comes back with the message, and is not announced as new.
+  const later = runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session: newSession(), change: { prompt: 'Money is stored as integer cents, floats caused rounding bugs last year.' } }));
+  assert.match(later.context, /^\[nsit\] Agreed earlier for this project, and relevant to this message:\n- Store money as integer cents\./);
+  assert.ok(!later.context.includes('Said in this message'));
 });

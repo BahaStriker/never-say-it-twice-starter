@@ -15,6 +15,8 @@
 
 const record = require('../record');
 const state = require('../state');
+const usage = require('../usage');
+const priority = require('../priority');
 const conditions = require('../conditions');
 const glob = require('../glob');
 const { projectRoot, stamp } = require('../project');
@@ -113,13 +115,21 @@ module.exports = function userPromptSubmit(input) {
     if (fresh.length) parts.push(maybeNotice(fresh.slice(0, 3), Math.max(0, fresh.length - 3)));
   }
 
-  // 3. Rules for the folder or task the prompt is about; everything when asked what was agreed.
+  // 3. Rules for the folder or task the prompt is about, and rules for the whole project
+  //    that this session was not shown (a long project has more than fit at the start)
+  //    when the prompt is about what they are about; everything when asked what was agreed.
   const promptPaths = active.length ? pathsIn(prompt, root) : [];
   const asked = ASKS_ABOUT_MEMORY.test(prompt) && /\?\s*$|^\s*(what|which|why|who|when|list|show|remind)\b/i.test(prompt);
-  const relevant = active.filter((rec) => !session.shown.includes(rec.id) && rec !== corrected &&
-    (asked || (!isProjectWide(rec) && isAbout(rec, prompt, promptPaths)))).slice(0, 15);
+  // How well a rule fits the prompt: its folder or task is named, or (for a rule for the
+  // whole project) it shares at least two telling words with it.
+  const fit = (rec) => (asked ? 1 : !isProjectWide(rec) ? (isAbout(rec, prompt, promptPaths) ? 100 : 0) : (shared(prompt, rec.rule) >= 2 ? shared(prompt, rec.rule) : 0));
+  const importance = priority.mostImportantFirst(root);
+  const relevant = active.filter((rec) => !session.shown.includes(rec.id) && rec !== corrected)
+    .map((rec) => ({ rec, fit: fit(rec) })).filter((x) => x.fit)
+    .sort((a, b) => b.fit - a.fit || importance(a.rec, b.rec)).map((x) => x.rec).slice(0, asked ? 15 : 8);
   if (relevant.length) {
     for (const rec of relevant) if (rec.unused) record.write(root, { ...rec, unused: 0 });
+    usage.bump(root, relevant.map((rec) => rec.id));
     parts.push(recallNotice(relevant));
     session.shown.push(...relevant.map((r) => r.id));
   }

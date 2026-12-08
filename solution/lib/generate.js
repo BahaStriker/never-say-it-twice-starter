@@ -12,6 +12,7 @@ const record = require('./record');
 const { safeWrite } = require('./safe-write');
 const { scrubberFor } = require('./scrub');
 const supersede = require('./supersede');
+const priority = require('./priority');
 
 const { START, END, claudeMdPath, agentsMdOnly, launchFiles, ownFiles, ownItems, findItem, bulletOf } = require('./own-files');
 
@@ -42,12 +43,27 @@ function withSection(text, lines) {
   return text.replace(/\n*$/, '\n\n') + section + '\n';
 }
 
-function rulesFileName(globs, taken) {
-  const base = 'nsit-' + (globs.map((g) => g.replace(/\/?\*+.*$/, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')).filter(Boolean).join('-').slice(0, 60) || 'scoped');
+// The folder a rule is for: `src/billing/**` and `src/billing/invoice.js` are both rules
+// for src/billing. A pattern with no folder of its own (`**/*.sql`) stands for itself.
+function folderOf(rec, root) {
+  const first = globsOf(rec)[0];
+  const upToWildcard = first.replace(/\/?[^/]*\*.*$/, '');
+  if (!upToWildcard) return first;
+  if (upToWildcard !== first) return upToWildcard;
+  let isFolder = false;
+  try { isFolder = fs.statSync(path.join(root, first)).isDirectory(); } catch { isFolder = !/\.[A-Za-z0-9]+$/.test(first); }
+  return isFolder || !first.includes('/') ? first : path.posix.dirname(first);
+}
+
+function rulesFileName(folder, taken) {
+  const base = 'nsit-' + (folder.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'scoped');
   let name = base;
   for (let n = 2; taken.has(name + '.md'); n++) name = `${base}-${n}`;
   return name + '.md';
 }
+
+// What the generated section ends with when not every rule is shown.
+const moreLine = (n) => `${n} more rule${n === 1 ? ' is' : 's are'} kept in \`.claude/memory/\` and still enforced. \`nsit list\` shows them all.`;
 
 // Keeps the project's own files in step with the record, line by line:
 //   - a line whose rule was replaced by a newer one becomes that newer rule, in place,
@@ -157,7 +173,9 @@ function regenerate(root) {
   // CLAUDE.md
   const mdFile = claudeMdPath(root);
   const before = readOr(mdFile, '');
-  let after = withSection(before, active.filter(isProjectWide).map(line));
+  // Only the rules that matter most are written out; the hooks enforce the others too.
+  const wide = priority.split(active.filter(isProjectWide), root);
+  let after = withSection(before, [...wide.shown.map(line), ...(wide.more.length ? [moreLine(wide.more.length)] : [])]);
   // Creating a CLAUDE.md next to an AGENTS.md would make Claude Code stop reading the
   // AGENTS.md, unless the new file imports it.
   if (!before && after && agentsMdOnly(root)) after = `@AGENTS.md\n\n${after}`;
@@ -166,19 +184,22 @@ function regenerate(root) {
     if (!changed.includes(path.relative(root, mdFile))) changed.push(path.relative(root, mdFile));
   }
 
-  // .claude/rules/nsit-*.md, one file per set of globs
+  // .claude/rules/nsit-*.md, one file per folder. Claude Code loads it when a file under
+  // one of its paths is read. A rule for less than the whole folder says so on its line.
   const rulesDir = path.join(root, '.claude', 'rules');
   const groups = new Map();
-  for (const rec of active.filter(isPathScoped)) {
-    const key = globsOf(rec).slice().sort().join('\n');
-    groups.set(key, [...(groups.get(key) || []), rec]);
+  for (const rec of active.filter(isPathScoped).sort(priority.mostImportantFirst(root))) {
+    const folder = folderOf(rec, root);
+    groups.set(folder, [...(groups.get(folder) || []), rec]);
   }
   const wanted = new Map();
-  for (const [key, recs] of [...groups.entries()].sort()) {
-    const globs = key.split('\n');
+  for (const [folder, recs] of [...groups.entries()].sort()) {
+    const globs = [...new Set(recs.flatMap(globsOf))].sort();
+    const whole = (rec) => globsOf(rec).some((g) => g.replace(/\/\*\*?$/, '') === folder || g === folder);
+    const scoped = (rec) => (whole(rec) || globs.length === 1 ? line(rec) : line(rec).replace(/^- /, `- Only ${globsOf(rec).map((g) => `\`${g}\``).join(', ')}: `));
     const text = ['---', 'paths:', ...globs.map((g) => `  - ${JSON.stringify(g)}`), '---', NOTE, '',
-      `# Rules for ${globs.join(', ')}`, '', ...recs.map(line), ''].join('\n');
-    wanted.set(rulesFileName(globs, wanted), text);
+      `# Rules for ${folder}`, '', ...recs.map(scoped), ''].join('\n');
+    wanted.set(rulesFileName(folder, wanted), text);
   }
   let existing = [];
   try { existing = fs.readdirSync(rulesDir).filter((n) => /^nsit-.*\.md$/.test(n)); } catch { /* no rules folder */ }
