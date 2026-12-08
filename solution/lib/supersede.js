@@ -33,6 +33,14 @@ function swapIn(text) {
 }
 const swapOf = (rec) => swapIn(rec.rule) || swapIn(rec.source);
 
+// A swap that only changes how the same command is started: "use `uv run pytest`, not
+// `pytest`". The old way is then a word of the new one, and of many lines that are right
+// as they are: `uv run --python 3.11 pytest`, `coverage run -m pytest`, `pytest.ini`. Such
+// a swap is about a line only where a command starts with the old way: first in a code span.
+const startsItAnotherWay = (swap) => Boolean(swap) && names(swap[0], swap[1]);
+const whereACommandStarts = (phrase) => new RegExp(`(\`(?:\\w+=\\S*\\s+)*)${escape(phrase)}(?=[\\s\`]|$)`, 'gi');
+const usesOldWay = (text, swap) => (startsItAnotherWay(swap) ? whereACommandStarts(swap[1]).test(text) : tellsToUse(text, swap[1]));
+
 // What a rule says is no longer the way, without saying what replaces it:
 // "do not use pyright", "stop using ruff format", "`npm publish` is deprecated".
 const DROPPED = [
@@ -56,7 +64,7 @@ function outdatedBy(rec, all) {
   const others = all.filter((r) => r.id !== rec.id && r.status === 'active');
   const swap = swapOf(rec);
   const found = new Set();
-  if (swap) for (const r of others) if (tellsToUse(r.rule, swap[1]) && !names(r.rule, swap[0])) found.add(r);
+  if (swap) for (const r of others) if (usesOldWay(r.rule, swap) && !names(r.rule, swap[0])) found.add(r);
   // Only lines that stand in the project's own files: those are the ones that would
   // otherwise go on telling Claude to do what the new rule says not to.
   for (const phrase of droppedBy(rec)) {
@@ -74,6 +82,7 @@ function outdatedBy(rec, all) {
 function rewritten(line, by) {
   const swap = swapOf(by);
   if (!swap) return line;
+  if (startsItAnotherWay(swap)) return line.replace(whereACommandStarts(swap[1]), (m, before) => `${before}${swap[0]}`);
   return line.replace(new RegExp(word(swap[1]), 'gi'), (m, before, after) => `${before}${swap[0]}${after}`);
 }
 
@@ -87,4 +96,4 @@ function replace(root, by, olds) {
   return by;
 }
 
-module.exports = { outdatedBy, replace, rewritten, swapOf };
+module.exports = { outdatedBy, replace, rewritten, swapOf, startsItAnotherWay, tellsToUse };

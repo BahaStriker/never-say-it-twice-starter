@@ -351,3 +351,23 @@ test('job 5: a rule replaces the line it outdates however Claude words it, going
   assert.ok(!after.includes('- Format: `uv run --frozen ruff format .`') && !after.includes('- Lint: `uv run --frozen ruff check .`'), after);
   assert.strictEqual(after.split('\n').filter((l) => l.startsWith('- ')).length, 3, 'still three instruction lines');
 });
+
+// --- Found when job 4 was played on a public Python repo ----------------------------------
+
+test('job 5: a lesson that only changes how a command is started leaves alone the lines that already start it another way', () => {
+  const supersede = require('../../solution/lib/supersede');
+  const lesson = { ...record.blank(), id: 'use-uv-run-pytest', rule: 'Use `uv run --frozen pytest`, not `pytest`.', kind: 'lesson',
+    status: 'active', said_by: 'observed-failure', source: 'pytest' };
+  const written = (id, rule) => ({ ...record.blank(), id, rule, source: rule, status: 'active', said_by: 'CLAUDE.md', origin: 'AGENTS.md', origin_line: `- ${rule}` });
+  const lines = [
+    written('other-version', 'Cross-version testing: `uv run --frozen --python 3.11 pytest ...` to run one version.'),
+    written('in-prose', 'CI and `scripts/test` run pytest with `PYTHONWARNDEFAULTENCODING=1`.'),
+    written('inside-another', 'Coverage: `uv run --frozen coverage run -m pytest tests/path/test_foo.py`.'),
+    written('a-file', 'Markers are declared in `pytest.ini`.'),
+    written('says-it-already', 'Framework: `uv run --frozen pytest`.'),
+    written('bare', 'Stop at the first failure with `pytest -x`.'),
+  ];
+  assert.deepStrictEqual(supersede.outdatedBy(lesson, [lesson, ...lines]).map((r) => r.id), ['bare']);
+  for (const line of lines.slice(0, 5)) assert.strictEqual(supersede.rewritten(line.origin_line, lesson), line.origin_line);
+  assert.strictEqual(supersede.rewritten('- Stop at the first failure with `pytest -x`.', lesson), '- Stop at the first failure with `uv run --frozen pytest -x`.');
+});
