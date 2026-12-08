@@ -607,3 +607,20 @@ Changes made in the review round (each with a test that failed first):
     a pattern with the mark in it as matching nothing. The rule stops enforcing, which is
     the stated cost of an unknown name; it never misfires. With a name the project has,
     the pattern keeps the name and the command is stopped (both are tests).
+72. **A word joined by underscores, in a sentence about a secret** (a leak found on
+    `60d7d93`: "the SFTP login is deploy@files.acme.test with Granite_Moss_3"). The rule
+    that a word with one digit at its very end is a class name (`RateLimiter2`) also
+    covered words joined by "_" or "-". It now holds for one unbroken word only. A word
+    joined by underscores with capitals and a digit is then a value in such a sentence,
+    unless that exact word is a file or a folder of the project or stands in one of its
+    files on a line that does not name a secret (`knownHere`, the same lookup as note
+    70): `User_Service_2` defined in a source file stays. A word all in capitals stays
+    as before: that is how variables are written.
+73. **A name said with its kind** (an attempt to lower the cost of note 70). A lowercase
+    phrase stays when the text says what kind of thing it is: the kind right before or
+    after it, a command that takes a name before it, or the `test_` way of naming. It is
+    then a name everywhere in that text, the rule's pattern included, and the recorder
+    tells the scrubber what the rule's own text names. Not kinds: key, pass, account,
+    user, network; nothing joined by "is". Measured on a fresh set: ordinary sentences
+    damaged 7 of 10 (10 of 10 without it), secrets kept 2 of 20 either way, both made
+    only of everyday tech words. So it helps, and it does not solve it.

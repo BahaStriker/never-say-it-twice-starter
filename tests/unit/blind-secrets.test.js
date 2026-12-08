@@ -31,6 +31,12 @@ const NOW = {
   // said with its kind stays ("the queue X", "l'image X"), 2 of 10: a name after "from", and two after "it's"
   // and "is called". The same ten in a project that has those names: see the test below.
   'blind-secrets-6': [0, 0, 2],
+  // The same brief once more, by a seventh writer, scored once after names said with their kind were kept.
+  // kept: two passphrases made only of everyday tech words (staging-...-canary, nightly-shard-...), which no
+  // shape and no list can tell from a host name; damaged: seven names said some other way ("déploie sur X",
+  // "cut from X", "X is the flag", "tagged like X"). Before the lowercase rule this set scored 17 kept, 0 damaged;
+  // with the rule and before names said with their kind, 2 kept, 10 damaged.
+  'blind-secrets-7': [2, 2, 7],
 };
 
 for (const name of sets) {

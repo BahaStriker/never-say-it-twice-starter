@@ -106,9 +106,19 @@ whole list.
   branch, a tag, a line of a file). The cost: "always run kiwi-sync-2 first" becomes
   "always run [removed] first" when no `kiwi-sync-2` exists yet. Say it again once it
   exists and it is kept. A command pattern that lost such a name matches nothing: the
-  rule is still shown, but it no longer blocks, and it never blocks another command. The other way round: a passphrase made only of such words
+  rule is still shown, but it no longer blocks, and it never blocks another command.
+  A name stays when the sentence says what kind of thing it is ("the branch X", "queue
+  X", "npm run X", `test_...`); said any other way ("deploy on X", "cut from X", "X is
+  the flag") it still goes. On a fresh set written for this, 7 of 10 such sentences lost
+  a name in a project that had none of them. The other way round: a passphrase made only of such words
   (`prod-backup-2026`), or one that already stands in a project file on a line that does
-  not name a secret, is kept unless the sentence says what it is.
+  not name a secret, is kept unless the sentence says what it is. The same fresh set had
+  two of those among 20, and both were kept.
+- **In a sentence about a login or a password, a word joined by underscores with capitals
+  and a digit is removed unless the project has that exact word** (`Granite_Moss_3` goes,
+  `User_Service_2` defined in a source file stays). A word all in capitals
+  (`DB_PASSWORD_2`) is taken for the name of a variable and stays; a passphrase written
+  that way would be kept.
 - **A secret by its shape goes even where it is not one**: a word of ten or more
   characters in which upper case, lower case and digits take turns five times or more, a
   run of 18 or more hex characters, a full 40-character commit id.

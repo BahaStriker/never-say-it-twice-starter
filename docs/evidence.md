@@ -60,11 +60,15 @@ first such run on `e3e609d` also passed 7 of 7, before a review found an over-sc
 `5acf478` fixes.)
 
 After the lowercase rule (a passphrase in lower case goes unless the project knows it),
-they were played once more on the final code, commit `b037aa3`, on `sonnet`: 7 of 7
-passed. One try. (A run on `65b5703` also passed 7 of 7, before a check through the hooks
-found that a command pattern which lost a name could stop another command; `b037aa3`
-fixes that.) The commits after `b037aa3` change only this file, the README and the work
-log.
+they were played once more on commit `b037aa3`, on `sonnet`: 7 of 7 passed. One try. (A
+run on `65b5703` also passed 7 of 7, before a check through the hooks found that a
+command pattern which lost a name could stop another command; `b037aa3` fixes that.)
+
+After one more leak was fixed (`Granite_Moss_3` in a sentence about a login, commit
+`912d6e0`: 7 of 7 on that commit too) and names said with their kind were kept, they were
+played once more on the final code, commit `73c40ab`, on `sonnet`: 7 of 7 passed. One try.
+The commits after `73c40ab` change only tests, this file, the README, the limits, the
+notes and the work log.
 
 Earlier rounds, for the record. Each miss was a real fault that is now fixed and covered
 by a fast test:
@@ -167,10 +171,11 @@ when the scrubber changes it at all.
 |---|---|---|---|---|---|---|
 | 1 | before any change for it | 6 of 19 | 7 of 19 | 0 of 11 | 0 | 0 |
 | 2 | code changed for set 1 only | 4 of 20 | 5 of 20 | 2 of 10 | 0 | 0 |
-| 3 | code changed for sets 1 and 2 | 6 of 20 | 8 of 20 | 0 of 10 | 0 | 1 |
-| 4 | code changed for sets 1 to 3 | 5 of 20 | 8 of 20 | 2 of 10 | 1 | 1 |
+| 3 | code changed for sets 1 and 2 | 6 of 20 | 8 of 20 | 0 of 10 | 0 | 0 |
+| 4 | code changed for sets 1 to 3 | 5 of 20 | 8 of 20 | 2 of 10 | 1 | 0 |
 | 5 | code changed for sets 1 to 4 (commit `2445b4a`) | 5 of 20 | 6 of 20 | 1 of 10 | 2 | 1 |
-| 6 | lowercase passphrases only, after that rule was built (commit `c270a6f`) | 0 of 20 | 0 of 20 | 9 of 10 | 0 | 9 |
+| 6 | lowercase passphrases only, after that rule was built (commit `c270a6f`) | 0 of 20 | 0 of 20 | 9 of 10 | 0 | 2 |
+| 7 | the same brief, after names said with their kind were kept (commit `73c40ab`) | 2 of 20 | 2 of 20 | 7 of 10 | 2 | 7 |
 
 What this says, plainly: **on wordings it has not seen, written to be hard, the plugin
 still keeps about 5 secrets in 20.** Each set was fixed by kind afterwards, with tests
@@ -235,10 +240,42 @@ reads "always run [removed] first". One thing softens that: the branch or tag a 
 said to end with ("until the kiwi-cart-2 branch is merged") is kept whether it exists
 yet or not.
 
+### An attempt to lower that cost, and set 7
+
+A name is also known by how it is said. People introduce a name with its kind and a
+passphrase with what is done with it. So a lowercase phrase now stays when the text
+itself says what kind of thing it is: its kind stands right before or after it ("the
+branch X", "the X branch", "queue X", "l'image X"), it stands where a command takes a
+name ("npm run X", "run X", "ssh into X"), or it is written the way tests are named
+(`test_...`). It is then a name everywhere in that text, so a rule that says "never run
+`npm run X`" keeps X in its command pattern and blocks, also when no such script exists
+yet (`tests/unit/names-said-with-their-kind.test.js`, 3 of 4 failing before, 4 of 4
+passing after).
+
+On the sets already seen that looks good: set 6 goes from 9 damaged to 2, sets 3 and 4
+from 1 to 0, and no secret more is kept. That says little, because set 6 was known when
+this was written. So a seventh fresh writer got the same brief as the sixth, and its set
+was scored once:
+
+| The seventh set, scored on | Secrets kept | Ordinary sentences damaged |
+|---|---|---|
+| the code before the lowercase rule (`7ed12de`) | 17 of 20 | 0 of 10 |
+| the lowercase rule, before this attempt (`912d6e0`) | 2 of 20 | 10 of 10 |
+| the lowercase rule with names said with their kind (`73c40ab`) | 2 of 20 | 7 of 10 |
+
+Plainly: the attempt helps on fresh wording, but far less than on the seen set. People
+name things in more ways than a kind next to the name ("on déploie sur X", "cut from X",
+"X is the flag", "tagged like X", "paste X into the bucket field"). And the two secrets
+kept are a kind the rule cannot catch at all: a passphrase made only of everyday tech
+words (`staging-rollback-42-canary`, `nightly-shard-replica-07`) in a sentence with no
+word for a secret. Nothing was changed for set 7.
+
 What is still kept, and why it is left:
 
 - **A passphrase in lower case that is joined by dots** (one in set 4): host names, file
   names and settings look the same, and the scrubber leaves dotted words alone.
+- **A passphrase in lower case made only of everyday tech words** (two in set 7), in a
+  sentence with no word for a secret: it is a host name in every respect but its use.
 - **A short code with no word next to it that the plugin knows** (two in set 5: a
   six-character code in a Turkish sentence, a code in plain groups after an inflected
   Polish word), and a 14-character hex value, which is as long as a commit id.
