@@ -11,7 +11,7 @@ const { projectRoot, today, stamp, isTracked, relative, git } = require('./proje
 const { safeWrite } = require('./safe-write');
 const check = require('./check');
 const glob = require('./glob');
-const { scrubberFor } = require('./scrub');
+const { scrubberFor, namesSaidWithTheirKind } = require('./scrub');
 const { regenerate } = require('./generate');
 const { refreshChanged } = require('./index-file');
 const supersede = require('./supersede');
@@ -128,8 +128,11 @@ function checkRegex(name, value, problems) {
 }
 
 function cmdRecord(root, flags) {
-  // (The branch a rule is said to end with is a name, in the rule's text as well.)
-  const clean = scrubberFor(root, record.endNames(String(flags['ends-when'] || '').split(',').map((item) => item.trim())));
+  // (The branch a rule is said to end with is a name, in the rule's text as well. And what
+  // the rule's own text names with its kind, "never run `npm run X`", is a name in the
+  // rule's pattern too.)
+  const clean = scrubberFor(root, [...record.endNames(String(flags['ends-when'] || '').split(',').map((item) => item.trim())),
+    ...namesSaidWithTheirKind(`${flags.rule || ''} ${flags.source || ''}`)]);
   const text = (name, max) => (flags[name] === undefined ? undefined : oneLine(clean(flags[name]), max));
   const all = record.readAll(root);
   const problems = [];

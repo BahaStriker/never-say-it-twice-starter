@@ -584,9 +584,47 @@ function phraseIsKnown(word, known) {
   } catch { return false; }
 }
 
+// A name is also known by how it is said. People introduce a name with its kind and a
+// passphrase with what is done with it (entered, typed, given, wanted, used with). So a
+// lowercase phrase is a name when, somewhere in the text at hand,
+//   - its kind stands right before or right after it: "the branch X", "the X branch",
+//     "queue X", "bucket X", "die Datenbank X";
+//   - it stands where a command takes a name: "npm run X", "run X", "ssh into X";
+//   - or it is written the way tests are named: test_...
+// It is then a name everywhere in that text: a rule that says "never run `npm run X`"
+// keeps X in its pattern too. Not a kind: "key", "pass", "account", "user", "network",
+// and nothing joined by "is" ("the database is X" may follow "the password for").
+const KINDS = ['branch', 'tag', 'release', 'host', 'hostname', 'server', 'machine', 'box', 'vm', 'instance', 'cluster', 'namespace', 'container',
+  'image', 'pod', 'service', 'queue', 'topic', 'stream', 'bucket', 'database', 'db', 'table', 'schema', 'collection', 'flag', 'script', 'job',
+  'pipeline', 'workflow', 'package', 'module', 'library', 'plugin', 'repo', 'repository', 'environment', 'env', 'region', 'zone', 'suite',
+  'fixture', 'migration', 'chart', 'lambda'];
+const KINDS_ELSEWHERE = ['datenbank', 'skript', 'zweig', 'paket', 'rechner', 'warteschlange', 'tabelle', 'branche', 'serveur', 'paquet', 'conteneur',
+  'dépôt', 'rama', 'servidor', 'imagen', 'paquete', 'cola', 'contenedor', 'repositorio', 'tabla', 'imagem', 'pacote', 'fila', 'tabela',
+  'repositório', 'immagine', 'pacchetto', 'coda', 'tabella', 'pakket', 'wachtrij', 'gałąź', 'serwer', 'obraz', 'pakiet', 'kolejka', 'skrypt'];
+const KIND_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${[...KINDS, ...KINDS_ELSEWHERE].join('|')})(?:\\s+(?:named|called))?\\s+[\`"'(]?$`, 'iu');
+const KIND_AFTER = new RegExp(`^[\`"')]?\\s+(?:${KINDS.join('|')})(?![\\p{L}\\p{N}_-])`, 'iu');
+const COMMAND_BEFORE = /(?:(?<![\w-])(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?|(?<![\w-])run(?:s|ning)?\s+|(?<![\w-])ssh\s+(?:in)?to\s+|(?<![\w-])(?:merge|checkout|check out|rebase onto|deploy(?:s|ed)? to)\s+)[`"']?$/i;
+const NAMED_LIKE_A_TEST = /^test_|_(?:test|spec)$/;
+const A_PHRASE_IN_TEXT = /(^|[^A-Za-z0-9_\/.-])([a-z0-9]+(?:[-_][a-z0-9]+){2,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g;
+
+function namesSaidWithTheirKind(text) {
+  const names = new Set();
+  const whole = String(text || '');
+  for (const m of whole.matchAll(A_PHRASE_IN_TEXT)) {
+    const word = m[2];
+    if (!isALowercasePhrase(word)) continue;
+    const at = m.index + m[1].length;
+    const lead = whole.slice(Math.max(0, at - 48), at);
+    const tail = whole.slice(at + word.length, at + word.length + 32);
+    if (NAMED_LIKE_A_TEST.test(word) || KIND_BEFORE.test(lead) || COMMAND_BEFORE.test(lead) || KIND_AFTER.test(tail)) names.add(word);
+  }
+  return names;
+}
+
 function lowercasePhrases(text, known, taken) {
-  return outsideLinks(text, (piece) => piece.replace(/(^|[^A-Za-z0-9_\/.-])([a-z0-9]+(?:[-_][a-z0-9]+){2,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, word) => {
-    if (!isALowercasePhrase(word) || phraseIsKnown(word, known)) return all;
+  const said = namesSaidWithTheirKind(text);
+  return outsideLinks(text, (piece) => piece.replace(A_PHRASE_IN_TEXT, (all, before, word) => {
+    if (!isALowercasePhrase(word) || said.has(word) || phraseIsKnown(word, known)) return all;
     if (taken) taken.push(word);
     return `${before}${MARK}`;
   }));
@@ -876,4 +914,4 @@ function wouldBeRemoved(word, secrets, remembered, known) {
   return scrub(word, secrets, known, remembered) !== word || looksLikeASecretValue(word);
 }
 
-module.exports = { scrub, scrubberFor, knownSecrets, projectWords, alsoKnowing, wordsIn, rememberedIn, removedHashes, lastCheck, wouldBeRemoved, parseEnvFile, MARK };
+module.exports = { scrub, scrubberFor, knownSecrets, projectWords, alsoKnowing, wordsIn, namesSaidWithTheirKind, rememberedIn, removedHashes, lastCheck, wouldBeRemoved, parseEnvFile, MARK };

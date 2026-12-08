@@ -123,10 +123,11 @@ test('a name that was removed while unknown is kept once the project knows it', 
   const sessions = [newSession(), newSession()];
   const say = (session, prompt) => runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session, change: { prompt } }));
   try {
-    say(sessions[0], `From now on always run ${name} before a deploy, because it warms the cache.`);
+    // (Said without its kind and not as a command: nothing but the project can tell what it is.)
+    say(sessions[0], `From now on always start with ${name} before a deploy, because it warms the cache.`);
     assert.ok(!everything(project).includes(name), 'unknown: removed');
     fs.writeFileSync(path.join(project, name), '#!/bin/sh\necho warm\n');
-    say(sessions[1], `From now on always run ${name} before a release, because it warms the cache.`);
+    say(sessions[1], `From now on always start with ${name} before a release, because it warms the cache.`);
     const rules = record.readAll(project).map((r) => r.rule);
     assert.ok(rules.some((rule) => rule.includes(name)), JSON.stringify(rules));
   } finally { removeFixture(project); sessions.forEach(removeSession); }
@@ -190,8 +191,9 @@ test('a lowercase name in a banned command: known it blocks, unknown it never mi
     const project = makeProject(files);
     const session = newSession();
     try {
-      const out = runPrecedent(project, ['record', '--rule', 'Never run `npm run kiwi-seed-2` here.', '--why', 'it wipes the staging data',
-        '--source', 'never run npm run kiwi-seed-2 here', '--said-by', 'user', '--kind', 'prohibition', '--enforce', 'block', '--tools', 'Bash',
+      // (The rule's text does not say what kind of thing it is: see names-said-with-their-kind.test.js for when it does.)
+      const out = runPrecedent(project, ['record', '--rule', 'Never use `kiwi-seed-2` here.', '--why', 'it wipes the staging data',
+        '--source', 'never use kiwi-seed-2 here', '--said-by', 'user', '--kind', 'prohibition', '--enforce', 'block', '--tools', 'Bash',
         '--command-regex', '(^|[;&|]\\s*)npm\\s+run\\s+kiwi-seed-2(\\s|$)']);
       assert.strictEqual(out.code, 0, out.out);
       const bash = (command) => decision(runHook('PreToolUse', recordedInput('pre-bash', { project, session, change: { tool_input: { command } } })));

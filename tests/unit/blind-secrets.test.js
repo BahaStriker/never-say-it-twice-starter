@@ -20,17 +20,17 @@ const sets = fs.readdirSync(path.join(__dirname, '..', 'phrasing')).filter((name
 const NOW = {
   'blind-secrets-1': [0, 0, 0],
   'blind-secrets-2': [0, 0, 0],
-  // damaged: a test name the made-up project does not have
-  'blind-secrets-3': [0, 0, 1],
-  // kept: a passphrase joined by dots (left alone: host names and settings look the same); damaged: a test name
-  'blind-secrets-4': [1, 1, 1],
+  'blind-secrets-3': [0, 0, 0],
+  // kept: a passphrase joined by dots (left alone: host names and settings look the same)
+  'blind-secrets-4': [1, 1, 0],
   // kept: a six-character code in a Turkish sentence, a code in plain groups after an inflected Polish word;
   // left by the scrubber alone as well: a 14-character hex value; damaged: a full 40-character commit id
   'blind-secrets-5': [2, 3, 1],
-  // Lowercase passphrases against lowercase names, scored once: no passphrase kept, and 9 of the 10 ordinary
-  // sentences lose a name, because the made-up project has no pelican-worker-03, no checkout_redesign_q3...
-  // The same ten in a project that has those names: see the test below.
-  'blind-secrets-6': [0, 0, 9],
+  // Lowercase passphrases against lowercase names. Scored once it was 0 kept and 9 of 10 ordinary sentences
+  // damaged, because the made-up project has no pelican-worker-03, no checkout_redesign_q3... Since a name
+  // said with its kind stays ("the queue X", "l'image X"), 2 of 10: a name after "from", and two after "it's"
+  // and "is called". The same ten in a project that has those names: see the test below.
+  'blind-secrets-6': [0, 0, 2],
 };
 
 for (const name of sets) {
