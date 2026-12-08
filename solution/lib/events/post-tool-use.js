@@ -61,9 +61,10 @@ module.exports = function postToolUse(input) {
   if (session.failures.length) {
     session.bashCalls = (session.bashCalls || 0) + 1;
     const recent = session.failures.filter((f) => session.bashCalls - f.at <= lessons.WINDOW);
-    const fixed = recent.find((f) => lessons.fixes(f, worked));
-    keptByItself = Boolean(fixed);
-    if (fixed) {
+    // Every recent failure that this command is another way of starting: one lesson for all.
+    const fixed = recent.filter((f) => lessons.fixes(f, worked));
+    keptByItself = fixed.length > 0;
+    if (fixed.length) {
       const all = record.readAll(root);
       const lesson = lessons.lessonFrom(fixed, worked, all.map((r) => r.id));
       if (!all.some((r) => ['active', 'pending'].includes(r.status) && r.rule === lesson.rule)) {
@@ -78,7 +79,7 @@ module.exports = function postToolUse(input) {
       }
     }
     // The fixed one is settled, and a command that works now is no longer a failure.
-    session.failures = recent.filter((f) => f !== fixed && f.command !== lessons.tidy(worked));
+    session.failures = recent.filter((f) => !fixed.includes(f) && f.command !== lessons.tidy(worked));
     // A different command that may be the right way: remembered until the turn ends, when
     // Claude is asked once whether it is a lesson.
     for (const failure of session.failures) {

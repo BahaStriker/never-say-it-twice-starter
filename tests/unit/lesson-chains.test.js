@@ -265,3 +265,62 @@ test('two attempts in one line: the one that failed and the one that worked are 
   assert.match(failed.context, /failed with/);
   assert.strictEqual(lessonsIn(project).length, 1);
 });
+
+// --- Found when job 4 was played on a public Python repo ----------------------------------
+
+test('a lesson is about the command, not about the one file it was run on', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('pytest tests/shared/test_exceptions.py -q', 'Exit code 127\n(eval):1: command not found: pytest');
+  const fixed = s.ran('uv run --frozen pytest tests/shared/test_exceptions.py -q', 'Results (0.02s):\n        10 passed');
+  // The same thing started through the project's runner: kept without asking.
+  assert.match(fixed.context, /^\[nsit\] Lesson kept/);
+  const [lesson] = lessonsIn(project);
+  assert.strictEqual(lesson.rule, 'Use `uv run --frozen pytest`, not `pytest`.');
+  assert.strictEqual(lesson.source, 'pytest');
+  assert.ok(lesson.why.includes('command not found: pytest'), lesson.why);
+
+  const next = open();
+  for (const stopped of ['pytest tests/client/test_other.py', 'pytest', 'cd tests && pytest -x']) assert.ok(denied(next.tries(stopped)), stopped);
+  for (const fine of ['uv run --frozen pytest tests/client/test_other.py', 'uv run --frozen pytest', 'python3 -m pytest -q', 'uv run --frozen ruff check .']) {
+    assert.strictEqual(next.tries(fine).stdout, '', fine);
+  }
+
+  // What both commands end with is dropped only when it is a path or an option, never a subcommand.
+  assert.deepStrictEqual(lessons.generalise(['npm test -- --watch'], 'pnpm test -- --watch'), { failed: ['npm test'], worked: 'pnpm test' });
+  assert.deepStrictEqual(lessons.generalise(['npm test'], 'pnpm test'), { failed: ['npm test'], worked: 'pnpm test' });
+  assert.deepStrictEqual(lessons.generalise(['python3 -m unittest discover -v'], 'PYTHONPATH=src python3 -m unittest discover -s tests'),
+    { failed: ['python3 -m unittest discover -v'], worked: 'PYTHONPATH=src python3 -m unittest discover -s tests' });
+  assert.deepStrictEqual(lessons.generalise(['pytest tests/a.py -q', 'python -m pytest tests/a.py -q'], 'uv run --frozen pytest tests/a.py -q'),
+    { failed: ['pytest', 'python -m pytest'], worked: 'uv run --frozen pytest' });
+  // A path that is the program being run stays: without it the lesson would be about `node`.
+  assert.deepStrictEqual(lessons.generalise(['node scripts/build.js'], 'bun scripts/build.js'), { failed: ['node scripts/build.js'], worked: 'bun scripts/build.js' });
+  assert.deepStrictEqual(lessons.generalise(['python3 tools/gen.py'], 'python tools/gen.py'), { failed: ['python3 tools/gen.py'], worked: 'python tools/gen.py' });
+});
+
+test('a script started another way: the lesson is about that script, not about every use of the program', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('python3 tools/build.py', 'Exit code 127\n(eval):1: command not found: python3');
+  assert.match(s.ran('python tools/build.py', 'built').context, /^\[nsit\] Lesson kept/);
+  assert.strictEqual(lessonsIn(project)[0].rule, 'Use `python tools/build.py`, not `python3 tools/build.py`.');
+  const next = open();
+  assert.ok(denied(next.tries('python3 tools/build.py')));
+  assert.strictEqual(next.tries('python3 tools/other.py').stdout, '');
+});
+
+test('two failed ways and then the one that works: one lesson, and nothing left to ask about', (t) => {
+  const { project, open } = setup(t);
+  const s = open();
+  s.failed('pytest tests/a.py -q', 'Exit code 127\n(eval):1: command not found: pytest');
+  s.failed('python3 -m pytest tests/a.py -q', 'Exit code 1\n/usr/bin/python3: No module named pytest');
+  assert.match(s.ran('uv run --frozen pytest tests/a.py -q', '10 passed').context, /^\[nsit\] Lesson kept/);
+  const kept = lessonsIn(project);
+  assert.strictEqual(kept.length, 1, kept.map((l) => l.rule).join(' | '));
+  assert.strictEqual(kept[0].rule, 'Use `uv run --frozen pytest`, not `pytest`.');
+  assert.ok(kept[0].why.includes('Also failed: `python3 -m pytest`'), kept[0].why);
+  assert.strictEqual(s.stop().stdout, '', 'the end of the turn has nothing to ask');
+  const next = open();
+  for (const stopped of ['pytest -q', 'python3 -m pytest tests/b.py']) assert.ok(denied(next.tries(stopped)), stopped);
+  for (const fine of ['uv run --frozen pytest -q', 'python3 -m unittest', 'python3 tools/x.py']) assert.strictEqual(next.tries(fine).stdout, '', fine);
+});

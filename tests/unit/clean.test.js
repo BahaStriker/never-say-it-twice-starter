@@ -371,3 +371,16 @@ test('job 5: a lesson that only changes how a command is started leaves alone th
   for (const line of lines.slice(0, 5)) assert.strictEqual(supersede.rewritten(line.origin_line, lesson), line.origin_line);
   assert.strictEqual(supersede.rewritten('- Stop at the first failure with `pytest -x`.', lesson), '- Stop at the first failure with `uv run --frozen pytest -x`.');
 });
+
+test('job 5: a line that starts a command the way a lesson found failing is corrected where it stands; the rest of it stays', (t) => {
+  const own = ['# Tool', '', '- Stop at the first failure with `pytest -x`.', '- Coverage: `coverage run -m pytest tests/`.',
+    '- Markers are declared in `pytest.ini`.', '- Keep tests fast.', ''];
+  const { open, md } = setup(t, { claudeMd: own.join('\n') });
+  const s = open();
+  s.start();
+  s.fails('pytest tests/test_a.py', 'Exit code 127\n(eval):1: command not found: pytest');
+  assert.match(s.works('python3 -m pytest tests/test_a.py').context, /Lesson kept/);
+  const after = md().split('\n');
+  assert.strictEqual(after[2], '- Stop at the first failure with `python3 -m pytest -x`.');
+  assert.deepStrictEqual(after.slice(3, 6), own.slice(3, 6));
+});

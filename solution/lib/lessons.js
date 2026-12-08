@@ -16,6 +16,8 @@ const RUNNERS = [
   /^(python3|python|py)\s+/,
   /^(pip3|pip|uv pip)\s+/,
   /^(docker-compose|docker compose)\s+/,
+  // Tools that run a command inside the project's own environment, with their options.
+  /^(uv run|uvx|poetry run|pipenv run|pdm run|hatch run|rye run|conda run|bundle exec|mise exec|mise x|dotenv run|dotenv)(\s+--?[\w-]+(=\S+)?)*\s+(--\s+)?/,
 ];
 const PACKAGE_MANAGERS = ['pnpm', 'yarn', 'npm', 'bun'];
 
@@ -143,8 +145,11 @@ function cleanSuccess(family, output) {
 // The command without its environment settings and without the tool that starts it.
 function normalise(command) {
   let c = tidy(command).replace(/^(\w+=("[^"]*"|'[^']*'|\S*)\s+)+/, '');
-  for (const runner of RUNNERS) {
-    if (runner.test(c)) { c = c.replace(runner, ''); break; }
+  // A runner may start another: `uv run python -m pytest` is `pytest`.
+  for (let hops = 0; hops < 3; hops++) {
+    const runner = RUNNERS.find((r) => r.test(c) && c.replace(r, '').trim());
+    if (!runner) break;
+    c = c.replace(runner, '');
   }
   return c.trim();
 }
@@ -202,10 +207,32 @@ function looksRelated(failure, worked) {
   return tidy(worked) !== tidy(failure.command) && telling.some((w) => now.has(w));
 }
 
-// The lesson as a record, ready to be written.
-function lessonFrom(failure, worked, taken) {
-  const failed = tidy(failure.command);
-  const fixed = tidy(worked);
+// A lesson is about the command, not about the one file or the options it was run with:
+// `pytest tests/a.py -q` failing and `uv run pytest tests/a.py -q` working says something
+// about `pytest`. What the working command and every failed one end with is left out, as
+// long as it is a path or an option (never a word such as `test` or `discover`) and what
+// remains is still an attempt at a task: `node scripts/build.js` does not become `node`.
+function generalise(failedForms, worked) {
+  const droppable = (word) => word.startsWith('-') || word.includes('/') || /\.[A-Za-z]\w{0,4}$/.test(word);
+  let failed = failedForms.map((form) => form.split(' '));
+  let work = worked.split(' ');
+  let best = { failed, work };
+  for (;;) {
+    const last = work[work.length - 1];
+    if (work.length < 2 || !droppable(last) || failed.some((form) => form.length < 2 || form[form.length - 1] !== last)) break;
+    work = work.slice(0, -1);
+    failed = failed.map((form) => form.slice(0, -1));
+    if ([work, ...failed].every((form) => familyOfPart(form.join(' ')))) best = { failed, work };
+  }
+  return { failed: [...new Set(best.failed.map((form) => form.join(' ')))], worked: best.work.join(' ') };
+}
+
+// The lesson as a record, ready to be written: the failed commands that `worked` is
+// another way of starting, and `worked`.
+function lessonFrom(failures, worked, taken) {
+  const general = generalise([...new Set(failures.map((f) => tidy(f.command)))], tidy(worked));
+  const [failed, ...others] = general.failed;
+  const fixed = general.worked;
   const manager = runnerOf(fixed);
   const usesManager = PACKAGE_MANAGERS.includes(manager) && runnerOf(failed) !== manager;
   const rule = `Use \`${fixed}\`, not \`${failed}\`.`;
@@ -213,14 +240,15 @@ function lessonFrom(failure, worked, taken) {
     ...record.blank(),
     id: record.makeId(`use ${fixed} not ${failed}`, taken),
     rule,
-    why: `${usesManager ? `The project uses ${manager}. ` : ''}\`${failed}\` failed with "${failure.line}" and \`${fixed}\` worked`,
+    why: `${usesManager ? `The project uses ${manager}. ` : ''}\`${failed}\` failed with "${failures[0].line}" and \`${fixed}\` worked` +
+      (others.length ? `. Also failed: ${others.map((c) => `\`${c}\``).join(', ')}` : ''),
     kind: 'lesson',
     status: 'active',
     said_by: 'observed-failure',
     date: stamp(),
     source: failed,
     applies_to: ['all'],
-    trigger: { tools: ['Bash'], command_regex: commandRegex(failed) },
+    trigger: { tools: ['Bash'], command_regex: general.failed.map(commandRegex).join('|') },
     depends_on: [],
   };
 }
@@ -232,8 +260,9 @@ const HOW = { test: 'Run the tests with', build: 'Build with', lint: 'Lint with'
 // worked. It is provisional: Claude keeps or drops it, because only someone who saw the
 // turn can tell a wrong command from a bug that was fixed in between.
 function chainLesson(family, failures, worked, taken) {
-  const final = tidy(worked);
-  const forms = [...new Set(failures.map((f) => f.command))].slice(0, 5);
+  const general = generalise([...new Set(failures.map((f) => f.command))].slice(0, 5), tidy(worked));
+  const final = general.worked;
+  const forms = general.failed;
   const [first, ...others] = forms;
   return {
     ...record.blank(),
@@ -253,4 +282,4 @@ function chainLesson(family, failures, worked, taken) {
 }
 
 module.exports = { WINDOW, normalise, firstErrorLine, failureLine, familyOf, cleanSuccess, commandRegex, exactRegex, isRoutine, fixes,
-  looksRelated, lookingAround, attemptsIn, lessonFrom, chainLesson, tidy };
+  looksRelated, lookingAround, attemptsIn, generalise, lessonFrom, chainLesson, tidy };
