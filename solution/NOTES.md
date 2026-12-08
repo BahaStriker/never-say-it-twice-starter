@@ -476,7 +476,7 @@ Changes made in the review round (each with a test that failed first):
     the move is undone, the rule counts again and the file was never touched.
 60. **The parts of a URL value are secrets on their own.** From every value in the
     project's `.env` files and in the process's environment: the password in
-    `scheme://user:pass@host` (and the user when it is longer than three characters and
+    a URL of the form scheme, `://`, `user:pass`, `@host` (and the user when it is longer than three characters and
     not an everyday account name such as admin or app), the key of a DSN
     (`https://<key>@host`), the value of a query parameter of a URL named like a secret,
     each also in its percent-decoded form, and the second half of a bare `user:pass`

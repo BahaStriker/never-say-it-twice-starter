@@ -1,6 +1,6 @@
 'use strict';
 // A .env value that is a URL or a connection string holds secrets in its parts: the
-// password in scheme://user:pass@host, the key of a DSN, a token in the query string, the
+// password in a URL (scheme, "://", user:pass, "@host"), the key of a DSN, a token in the query string, the
 // second half of a user:pass pair. Each part is a known secret on its own, in the project's
 // .env files and in the environment of the hook's process.
 const test = require('node:test');

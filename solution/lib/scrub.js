@@ -184,7 +184,7 @@ const EVERYDAY_VALUES = new Set(['production', 'development', 'localhost', 'post
 
 // A value that is a URL or a connection string holds secrets in its parts. Each of these
 // is a secret on its own, apart from the value as a whole:
-//   - the password in scheme://user:pass@host, and the user when it is longer than three
+//   - the password in a URL (scheme, "://", user:pass, "@host"), and the user when it is longer than three
 //     characters and not an everyday account name (removing "admin" would damage rules);
 //   - the key of a DSN, https://<key>@host;
 //   - the value of a query parameter named like a secret (token, key, secret, sig, ...);
