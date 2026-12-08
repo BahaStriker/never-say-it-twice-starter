@@ -113,7 +113,9 @@ const SECRET_WORDS_ELSEWHERE = ['passwort', 'passwörter', 'kennwort', 'kennwör
   'dane logowania', 'kod dostępu', 'lösenord', 'adgangskode', 'passord', 'salasana', 'heslo', 'jelszó', 'parolă', 'şifre', 'sifre',
   'пароль', 'пароля', 'ключ', 'токен', 'секрет', 'codice', 'código', 'codigo', 'kod', 'kód', 'koodi'];
 const ABOUT_A_SECRET_ELSEWHERE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SECRET_WORDS_ELSEWHERE.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
-const aboutASecret = (sentence) => ABOUT_A_SECRET.test(sentence) || ABOUT_A_SECRET_ELSEWHERE.test(sentence);
+// "pin" is also something one does: "pin grpcio to 1.68.1", "we pin every action to a commit".
+const TO_PIN = /(^|[,;:]\s*|\b(?:we|you|i|to|and|then|please|always|never|should|must|can|will|let's|lets|not|also|just)\s+)pin(?=\s+(?!is\b|was\b|code\b|number\b)[\w@.\/-]+)/gi;
+const aboutASecret = (sentence) => ABOUT_A_SECRET.test(sentence.replace(TO_PIN, '$1fix')) || ABOUT_A_SECRET_ELSEWHERE.test(sentence);
 
 // Names that take a number: Node18, Http2Server, OAuth2, Release-2026, sha256.
 const TAKES_A_NUMBER = new Set(['sha', 'md', 'utf', 'iso', 'rfc', 'aes', 'rsa', 'hs', 'rs', 'es', 'ed', 'auth', 'oauth', 'http', 'https', 'ipv', 'base',
@@ -164,7 +166,7 @@ function valuesInSentencesAboutASecret(text, known) {
       return rest.split(/[\/?&=#.:_-]+/).some((part) => part.length >= 20 && /[A-Za-z]/.test(part) && /\d/.test(part)) ? MARK : url;
     });
     // Whole words only, and not part of a path, a file name, a URL or a version.
-    return withoutSecretUrls.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, found) => {
+    return outsideLinks(withoutSecretUrls, (piece) => piece.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, found) => {
       // What ends the sentence is not part of the word.
       const tail = (found.match(/[!?]+$/) || [''])[0];
       const whole = found.slice(0, found.length - tail.length);
@@ -173,7 +175,7 @@ function valuesInSentencesAboutASecret(text, known) {
       const name = assigned ? assigned[1] : '';
       const word = assigned ? assigned[2] : whole;
       return looksLikeASecretValue(word) && !(known && known.has(word)) ? `${before}${name}${MARK}${tail}` : all;
-    });
+    }));
   }).join('');
 }
 
@@ -186,12 +188,12 @@ function valuesInSentencesAboutASecret(text, known) {
 //   - any word that looks like a value, anywhere in a sentence that says typed, entered,
 //     keyed in, punched in or dialled.
 // "I typed npm run build" and "she entered 5000 in the amount field" stay as they are.
-const TYPED = '(?:typed|entered|pasted|keyed in|punched in|dial(?:l)?ed)';
+const TYPED = '(?:typed|entered|pasted|key(?:ed|s)? in|punch(?:ed|es)? in|dial(?:l?ed|s)?)';
 const TYPED_ELSEWHERE = ['marca', 'marqué', 'teclea', 'tecleé', 'tapez', 'saisis', 'tippe', 'getippt', 'eingegeben', 'digita', 'digitato',
   'inserisci', 'digite', 'digitei', 'wpisz', 'wpisałem', 'toets', 'getypt'];
 const A_WORD = '([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\\/|\\.[A-Za-z0-9])';
 const RIGHT_AFTER_TYPED = new RegExp(`(?<![\\p{L}\\p{N}])((?:${TYPED}|${TYPED_ELSEWHERE.join('|')})\\s+)${A_WORD}`, 'giu');
-const SAYS_TYPED = /\b(?:typed|entered|keyed in|punched in|dial(?:l)?ed)\b/i;
+const SAYS_TYPED = /\b(?:typed|entered|key(?:ed|s)? in|punch(?:ed|es)? in|dial(?:l?ed|s)?)\b/i;
 const typedRightAfter = (word) => looksLikeASecretValue(word)
   || (/[A-Za-z]/.test(word) && /\d/.test(word) && !isAName(word) && !A_SHORT_HASH.test(word) && !/^v?\d+(?:[._-]\d+)*$/i.test(word));
 
@@ -217,7 +219,8 @@ function typedValues(sentence, known) {
 // "staging creds are admin / Plum-Kettle-71", "the login is root:Kestrel7Wing": a pair. The
 // second half goes whatever it looks like; the first stays when it is an everyday account
 // name. Not "login is email/password based": a word for a kind of secret is not a value.
-const A_PAIR = /\b((?:creds|credentials?|logins?|log-?in details|account details)\b(?:[^.;!?\n]{0,40}?\b(?:are|is|was|were)\s+|\s*[:=–-]\s*))([^\s\/,;:|]{2,})(\s*[\/:|]\s*)([^\s,;]{3,})/gi;
+// Not "fix/login-401-retry2 ... is host:8443" either: a branch name, and a host with its port.
+const A_PAIR = /(?<![\w\/.-])((?:creds|credentials?|logins?|log-?in details|account details)\b(?![-_\/])(?:[^.;!?\n]{0,40}?\b(?:are|is|was|were)\s+|\s*[:=–-]\s*))([^\s\/,;:|]{2,})(\s*[\/:|]\s*)([^\s,;]{3,})/gi;
 const A_KIND_OF_SECRET = /^(pass(word|wd|phrase|code)?s?|pw|pwd|pin|tokens?|keys?|secrets?|otp|sso|oauth\d?|ldap|saml|2fa|mfa|based|only|required|optional)$/i;
 
 // After "is", "was" or ":" a value has a letter or a digit in it (not the `**` of Markdown
@@ -257,6 +260,8 @@ function saidInWords(text, known) {
     const tail = (pass.match(/[.!?)]+$/) || [''])[0];
     const value = pass.slice(0, pass.length - tail.length);
     if (A_KIND_OF_SECRET.test(value) || A_KIND_OF_SECRET.test(user) || value.includes(MARK) || !value) return all;
+    // A host and its port are not a pair: "the server is app-03.example.com:8443".
+    if (between.trim() === ':' && /\.[a-z]{2,}$/i.test(user) && /^\d{2,5}$/.test(value)) return all;
     const first = EVERYDAY_USERS.has(user.toLowerCase()) || user.includes(MARK) ? user : MARK;
     return `${lead}${first}${between}${MARK}${tail}`;
   });
@@ -278,10 +283,10 @@ function secretsInUrls(text) {
     const generated = (part) => part.length >= 16 && /[a-z]/.test(part) && /[A-Z]/.test(part) && /\d/.test(part) && switches(part) >= 4;
     const madeUp = (part) => part.length >= 12 && /[A-Za-z]/.test(part) && /\d/.test(part) && switches(part) >= 3 && !A_SHORT_HASH.test(part);
     const parts = path.split('/').filter(Boolean);
-    if (parts.some(generated)) return MARK;
+    if (parts.some(generated) || parts.some((part) => secretByShape(part))) return MARK;
     if (/\/(?:hooks?|webhooks?)\//i.test(path) && parts.some(madeUp)) return MARK;
     return url.replace(SECRET_PARAM, (all, name, value) => (value.startsWith(MARK.slice(0, -1)) ? all : `${name}${MARK}`))
-      .replace(/([?&#][\w.-]+=)([A-Za-z0-9_-]{12,})(?=$|[&#])/g, (all, name, value) => (/[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && switches(value) >= 3 ? `${name}${MARK}` : all));
+      .replace(/([?&#][\w.-]+=)([A-Za-z0-9_-]{12,})(?=$|[&#])/g, (all, name, value) => ((/[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && switches(value) >= 3) || secretByShape(value) ? `${name}${MARK}` : all));
   });
 }
 
@@ -314,6 +319,35 @@ function codesInGroups(text) {
     const mixed = code.split('-').filter((group) => /[A-Z]/.test(group) && /\d/.test(group)).length;
     return mixed >= 2 && !A_UUID.test(code) ? MARK : code;
   });
+}
+
+// Some words are secrets by their shape alone, whatever the sentence says:
+//   - a generated token: ten characters or more of upper case, lower case and digits, in
+//     which letters and digits take turns five times or more (rnr-4Tq8Zx2Lm6);
+//   - a password with a symbol inside it, upper case, lower case and a digit (Harbor+Mist42);
+//   - a run of eighteen or more hex characters with letters and digits in it (a key, a seed;
+//     a commit is written with 7 to 16 or with all 40, and those 40 already go as a long run).
+// Names do not look like this: Int32Array, Argon2idHasher, X509v3Cert, UUIDv7, a+b, C++17.
+const turns = (word) => word.split('').filter((c, i) => i > 0 && /\d/.test(c) !== /\d/.test(word[i - 1])).length;
+function secretByShape(word) {
+  if (word.length < 8 || word.includes(MARK)) return false;
+  if (/^[0-9a-f]{18,}$/i.test(word) && /[a-f]/i.test(word) && /\d/.test(word)) return true;
+  if (!/[a-z]/.test(word) || !/[A-Z]/.test(word) || !/\d/.test(word)) return false;
+  if (/[A-Za-z0-9][!#$%^&*+~]+[A-Za-z0-9]/.test(word)) return true;
+  return word.split(/[-_]+/).some((part) => part.length >= 10 && /^[A-Za-z0-9]+$/.test(part) && /[a-z]/.test(part) && /[A-Z]/.test(part) && turns(part) >= 5);
+}
+
+// Text outside the links in it: a link without credentials is not a value, and what is
+// secret inside a link is for secretsInUrls.
+const A_LINK = /(https?:\/\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?])/i;
+const outsideLinks = (text, change) => text.split(A_LINK).map((piece, i) => (i % 2 ? piece : change(piece))).join('');
+
+function secretsByShape(text, known) {
+  return outsideLinks(text, (piece) => piece.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_!#$%^&*+~-]{7,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, found) => {
+    const tail = (found.match(/[!?]+$/) || [''])[0];
+    const word = found.slice(0, found.length - tail.length);
+    return secretByShape(word) && !(known && known.has(word)) ? `${before}${MARK}${tail}` : all;
+  }));
 }
 
 // A long run of letters and digits that looks random rather than like a name.
@@ -512,6 +546,7 @@ function scrub(text, secrets, known, remembered) {
   for (const [shape, replacement] of SHAPES) out = out.replace(shape, replacement);
   out = codesInGroups(secretsInCommands(secretsInUrls(out)));
   out = saidInWords(out, known);
+  out = secretsByShape(out, known);
   out = out.replace(LONG_RUN, (run) => (looksRandom(run) ? MARK : run));
   // What just went is remembered...
   if (out !== before) for (const word of wordsOf(before)) if (worthRemembering(word) && !out.includes(word)) removedNow.add(word);
