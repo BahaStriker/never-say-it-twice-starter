@@ -13,13 +13,17 @@ const { regenerate } = require('./generate');
 const { refreshChanged } = require('./index-file');
 const supersede = require('./supersede');
 const full = (rec) => require('./context').full(rec);
-const { TASKS, pathsIn, guessEnd, bansChanging } = require('./detect');
+const { TASKS, pathsIn, guessEnd, guessFields, bansChanging } = require('./detect');
+const priority = require('./priority');
+const { enforcement } = require('./index-file');
 
 // The flags each command takes. `true` marks a flag without a value.
 const FLAGS = {
   record: { id: 0, rule: 0, why: 0, kind: 0, 'applies-to': 0, tools: 0, 'path-glob': 0, 'command-regex': 0,
     'content-regex': 0, 'ends-when': 0, 'depends-on': 0, 'said-by': 0, source: 0, supersedes: 0, enforce: 0,
     'project-wide': true },
+  remember: {},
+  rules: {},
   end: { reason: 0 },
   dismiss: {},
   forget: {},
@@ -32,6 +36,8 @@ const LISTS = ['applies-to', 'tools', 'ends-when', 'depends-on'];
 
 const USAGE = `precedent: the project's memory, kept in .claude/memory/
 
+  precedent remember "<a rule in your own words, with the reason>"    save it as it was said
+  precedent rules                     what is in force here, and how each rule is enforced
   precedent record --rule "<one imperative line>" --why "<the reason>" --source "<the words it came from>"
         [--id <id>]              complete or change an existing record (other fields stay as they are)
         [--kind decision|convention|lesson|prohibition]
@@ -45,7 +51,7 @@ const USAGE = `precedent: the project's memory, kept in .claude/memory/
         [--said-by user|Claude|CLAUDE.md|observed-failure] [--enforce remind|block]
         [--supersedes <id>]      the rule this one replaces
         [--project-wide]         keep "all" although the quote names a folder
-  precedent end <id> --reason "<why it no longer applies>"
+  precedent end <id> --reason "<why it no longer applies>"   (or: precedent end <id> <the reason>)
   precedent dismiss <id>              drop a provisional record that is not a lasting rule
   precedent forget <id>               delete a record
   precedent list [--all]              show the record (--all includes ended ones)
@@ -58,6 +64,8 @@ function parseArgs(argv) {
   const command = argv[0];
   if (!command || !FLAGS[command]) throw new Problem(`unknown command "${command || ''}". Run: precedent help`);
   const known = FLAGS[command];
+  // What follows `remember` is the rule as it was said, whatever it holds.
+  if (command === 'remember') return { command, flags: {}, rest: argv.slice(1) };
   const flags = {};
   const rest = [];
   for (let i = 1; i < argv.length; i++) {
@@ -233,9 +241,49 @@ function mustFind(root, id) {
   return rec;
 }
 
+// Saves a rule as it was said: the words are the quote, and what code can read from them
+// (the reason, a folder, an end, a command) fills in the rest, as for a rule said in passing.
+function cmdRemember(root, flags, rest) {
+  const words = oneLine(scrubberFor(root)(rest.join(' ')), 240);
+  if (!words) throw new Problem('say the rule to remember, with the reason if there is one: precedent remember "never ... because ..."');
+  const all = record.readAll(root);
+  const twin = all.find((r) => ['active', 'pending'].includes(r.status) && [r.source, r.rule].some((text) => normal(text) === normal(words)));
+  if (twin) return [`already kept as ${twin.id} (${twin.status}); nothing was added`, ...show(twin)].join('\n');
+  const guess = guessFields(words, root);
+  let saved = record.write(root, {
+    ...record.blank(), ...guess, why: guess.why || 'not stated by the user',
+    id: record.makeId(guess.rule, all.map((r) => r.id)), status: 'active', said_by: record.userSaid(root), date: stamp(), source: words,
+  });
+  const olds = supersede.outdatedBy(saved, record.readAll(root));
+  if (olds.length) saved = supersede.replace(root, saved, olds);
+  const changed = regenerate(root);
+  saved = record.read(root, saved.id);
+  return [`saved ${saved.id} (${saved.status})`, ...show(saved),
+    ...olds.map((old) => `  replaces: ${old.id} ("${old.rule}")${old.origin ? `, whose line in ${old.origin} was rewritten in place` : ''}`),
+    wrote(saved, changed),
+    `  to change its wording, scope or end: precedent record --id ${saved.id} --rule "..." --applies-to "..." --ends-when "..."`].join('\n');
+}
+
+// What is in force, for a person: most important first, with how each rule is enforced.
+function cmdRules(root) {
+  const all = record.readAll(root);
+  const active = all.filter((r) => r.status === 'active').sort(priority.mostImportantFirst(root));
+  const over = all.filter((r) => ['ended', 'stale', 'superseded'].includes(r.status)).length;
+  const history = over ? `${over} more ended, went stale or ${over === 1 ? 'was' : 'were'} replaced; .claude/memory/INDEX.md lists them with the reason.` : '';
+  if (!active.length) return ['no rule is in force for this project yet. Say one in passing, or: precedent remember "<the rule, and why>"', history].filter(Boolean).join('\n');
+  const lines = [`${active.length} rule${active.length === 1 ? ' is' : 's are'} in force here, most important first.`];
+  active.forEach((rec, i) => lines.push(
+    `${i + 1}. ${rec.rule} (id: ${rec.id})`,
+    `   why: ${rec.why || 'no reason was given at the time'}`,
+    `   said by: ${record.sourceWords(rec)}`,
+    `   applies to: ${record.scopeWords(rec)}${rec.ends_when.length ? `; ends when: ${rec.ends_when.map(record.endWords).join(', or ')}` : ''}`,
+    `   enforced: ${enforcement(rec)}`));
+  return [...lines, history].filter(Boolean).join('\n');
+}
+
 function cmdEnd(root, flags, rest) {
   const rec = mustFind(root, rest[0]);
-  const reason = oneLine(scrubberFor(root)(flags.reason || ''), 240);
+  const reason = oneLine(scrubberFor(root)(flags.reason || rest.slice(1).join(' ')), 240);
   if (!reason) throw new Problem('--reason is missing: say why the rule no longer applies');
   const saved = record.write(root, { ...rec, status: 'ended', ended_reason: `${reason} (ended ${today()})` });
   const changed = regenerate(root);
@@ -270,9 +318,9 @@ function effectOf(rec) {
   return 'kept in CLAUDE.md and told at session start';
 }
 
-function cmdWhy(root, flags, rest) {
+function cmdWhy(root, flags, rest, cwd) {
   if (!rest[0]) throw new Problem('give a path: precedent why src/some/file.js');
-  const rel = relative(root, path.resolve(process.cwd(), rest[0]));
+  const rel = relative(root, path.resolve(cwd || process.cwd(), rest[0]));
   if (!rel) throw new Problem(`"${rest[0]}" is not inside this project`);
   const active = record.readAll(root).filter((r) => r.status === 'active');
   const globsOfRule = (r) => (r.trigger.path_glob ? glob.splitGlobs(r.trigger.path_glob) : globsOf(r.applies_to));
@@ -291,8 +339,9 @@ function run(argv, cwd) {
     const { command, flags, rest } = parseArgs(argv);
     if (command === 'help') return { code: 0, text: USAGE };
     const root = projectRoot(cwd);
-    const handler = { record: cmdRecord, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget, list: cmdList, why: cmdWhy }[command];
-    const text = handler(root, flags, rest);
+    const handler = { record: cmdRecord, remember: cmdRemember, rules: cmdRules, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget,
+      list: cmdList, why: cmdWhy }[command];
+    const text = handler(root, flags, rest, cwd);
     refreshChanged(); // the one-page INDEX.md follows every change
     return { code: 0, text: 'precedent: ' + text };
   } catch (error) {

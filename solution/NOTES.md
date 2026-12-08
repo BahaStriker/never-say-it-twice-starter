@@ -306,3 +306,16 @@ Changes made in the review round (each with a test that failed first):
     rules files are `.claude/rules/precedent-*.md`, and the test settings are
     `PRECEDENT_E2E_MODEL` and `PRECEDENT_RETIRE_AFTER`. Earlier notes and work-log
     entries use the old names (`nsit`, never-say-it-twice).
+42. **Commands for a person:** `/precedent:remember <text>`, `/precedent:rules`,
+    `/precedent:why <path>`, `/precedent:end <id> [reason]`, `/precedent:forget <id>`.
+    Verified in a real session: the UserPromptSubmit hook fires for a typed plugin command
+    and receives it as typed. So the hook carries the command out itself, in code, with
+    the person's words exactly as typed (no shell quoting, no model in between), and hands
+    Claude the result to show. The skill of the same name (`disable-model-invocation`, so
+    only a person starts it) says that, and how to do it by hand if no hook ran. The same
+    commands exist on the command line: `precedent remember "..."`, `precedent rules`.
+43. **The first session in a project tells the person** (hook `systemMessage`, three
+    lines) which instruction files were read, how many lines are now tracked, that the
+    files were not changed, and names `/precedent:rules`. "First" means no rule file
+    existed when the session started, so a project with nothing to track is told again
+    until its first rule is kept.

@@ -15,6 +15,7 @@
 
 const record = require('../record');
 const state = require('../state');
+const recorder = require('../recorder');
 const usage = require('../usage');
 const priority = require('../priority');
 const conditions = require('../conditions');
@@ -52,8 +53,35 @@ function isAbout(rec, prompt, promptPaths) {
   return false;
 }
 
+// A command the person typed: /precedent:remember, :rules, :why, :end, :forget. It is
+// carried out here, in code, the moment it is typed, with their words exactly as typed.
+// The skill of the same name only tells Claude to show the result.
+const TYPED = /^\/precedent:(remember|rules|why|end|forget)(?:\s+([\s\S]*))?$/;
+function typedCommand(input, root, name, text) {
+  const words = text ? text.split(/\s+/) : [];
+  const argv = {
+    remember: ['remember', text],
+    rules: ['rules'],
+    why: ['why', words[0] || ''],
+    end: ['end', words[0] || '', '--reason', words.slice(1).join(' ') || 'ended by the user with /precedent:end'],
+    forget: ['forget', words[0] || ''],
+  }[name];
+  const result = recorder.run(argv, input.cwd).text;
+  // A rule just saved is one this session has read.
+  const saved = result.match(/^precedent: saved ([a-z0-9-]+) /);
+  if (saved) {
+    const session = state.load(input.session_id);
+    if (!session.shown.includes(saved[1])) state.save(input.session_id, { ...session, shown: [...session.shown, saved[1]] }, root);
+  }
+  const context = `${TAG} /precedent:${name} was carried out by the plugin itself, in code, when it was typed. ` +
+    `This is the result. Show it to the user as it is; run nothing more for it.\n${result}`;
+  return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: scrubberFor(root)(context) } };
+}
+
 module.exports = function userPromptSubmit(input) {
   const root = projectRoot(input.cwd);
+  const typed = String(input.prompt || '').trim().match(TYPED);
+  if (typed) return typedCommand(input, root, typed[1], (typed[2] || '').trim());
   const prompt = ownWords(input.prompt).trim();
   const session = state.load(input.session_id);
   const before = JSON.stringify(session);

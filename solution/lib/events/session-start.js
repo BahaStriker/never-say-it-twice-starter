@@ -9,13 +9,28 @@ const conditions = require('../conditions');
 const { projectRoot } = require('../project');
 const { regenerate, isProjectWide, launchFiles } = require('../generate');
 const { importLines } = require('../imports');
+const { ownFiles } = require('../own-files');
 const { leavesNoDoubt } = require('../detect');
 const { sessionSummary } = require('../context');
 const priority = require('../priority');
 
+// What the person is told the first time: what was read, what is tracked, and how to look.
+function welcome(files, tracked) {
+  const names = files.length > 1 ? `${files.slice(0, -1).join(', ')} and ${files[files.length - 1]}` : files[0];
+  const one = files.length === 1;
+  const took = !files.length ? 'It found no instruction file to read, so it starts empty.'
+    : tracked ? `It read ${names} and now tracks ${tracked} of ${one ? 'its' : 'their'} instruction lines; the file${one ? ' itself was' : 's themselves were'} not changed.`
+      : `It read ${names} and found no instruction line it can check, so it starts empty; the file${one ? ' itself was' : 's themselves were'} not changed.`;
+  return [`Precedent is on for this project. ${took}`,
+    'Say a rule in passing and it is kept with who said it, when and why, and enforced by hooks.',
+    '/precedent:rules shows what is in force; /precedent:remember <text> saves a rule in your own words.'].join('\n');
+}
+
 module.exports = function sessionStart(input) {
   const root = projectRoot(input.cwd);
 
+  // The first session in this project: nothing has been kept here yet.
+  const firstTime = input.source === 'startup' && !record.readAll(root).length;
   // The lines already in the project's own CLAUDE.md and rules files are rules too.
   const imported = importLines(root);
   let records = record.readAll(root);
@@ -80,6 +95,8 @@ module.exports = function sessionStart(input) {
   }
 
   return {
+    // The person is told once what was taken in; everything after that goes to Claude.
+    ...(firstTime ? { systemMessage: welcome(ownFiles(root), imported.added.length) } : {}),
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
       additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),

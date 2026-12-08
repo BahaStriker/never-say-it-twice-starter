@@ -48,10 +48,14 @@ function isRecorderCommand(command) {
   }
   const known = FLAGS[name];
   if (!known) return false;
+  // What follows `remember` is the rule in words; the shell has nothing to act on in it
+  // (shellWords made sure of that), so any words are fine.
+  if (name === 'remember') return true;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (!arg.startsWith('--')) {
       // The only bare word a command takes is a record id, or for `why` a path in the project.
+      if (name === 'end' && i > 0) continue; // the reason, in words, after the id
       const fits = name === 'why' ? /^[\w.@\/-]{1,300}$/.test(arg) && !arg.split('/').includes('..') : /^[a-z0-9][a-z0-9-]{0,60}$/.test(arg);
       if (!fits) return false;
       continue;
