@@ -172,10 +172,12 @@ A secret in anything the plugin keeps would be worse than keeping nothing.
 - Text is scrubbed before it is shortened. From a failed command only the command and its
   first error line are kept; raw output is never stored. Of the lines Claude writes, only
   short hashes are kept.
+- A secret said in words ("the staging password, it is ...", "use ... as the DB pin") is removed by the word before it; ids and file names are built from the scrubbed text only.
 
-Not caught: a short secret under an ordinary name in `.env`, such as `PIN=4821`. Values of
-eight characters or fewer under a name that does not look like a secret are left alone,
-because removing `PORT=3000` or `production` would damage ordinary rules.
+Not caught: a plain word used as a password and said without quotes ("the password is
+swordfish"), and a short value in `.env` under a name that does not look like a secret,
+such as `LOCK=4821`. Values of eight characters or fewer under such a name are left
+alone, because removing `PORT=3000` or `production` would damage ordinary rules.
 
 ## Results
 

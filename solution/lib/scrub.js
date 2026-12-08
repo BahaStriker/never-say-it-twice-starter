@@ -51,6 +51,34 @@ const SAID_AFTER = new RegExp(`\\b(${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}(?:\\s+(?
 const SAID_BEFORE = new RegExp(`(^|[\\s"'\`(])([^\\s,;"'\`]+)(\\s+as\\s+(?:(?:the|our|a|my)\\s+)?(?:[\\w-]+\\s+){0,2}${SECRET_WORD}\\b${NOT_A_VALUE_NEXT})`, 'gi');
 const UNITS = /^ +(?:ms|seconds?|secs?|minutes?|mins?|hours?|days?|weeks?|months?|years?|digits?|characters?|chars?|bytes?|bits?|times|percent|attempts?|tries|retries)$/i;
 
+// "As the passphrase for the archive I used X", "the password ... we chose X".
+const SAID_USED = new RegExp(`\\b(${SECRET_WORD}\\b[^.;!?\\n]{0,40}?\\b(?:I|we)\\s+(?:used|use|chose|picked|set|entered|typed|went with)\\s+)${A_VALUE}`, 'gi');
+
+// Anywhere in a sentence that speaks of a password, token, key and the like: a word that
+// looks made up rather than named. It has letters and digits, and either two digits and
+// three parts (Quartz-Finch-73), or upper case, lower case and a digit together, or a part
+// that mixes letters and digits (mm_tok_4h7k2p). Not a path, a file, a version, a date,
+// an all-capitals name (HMAC-SHA256, PR-4521) or a well-known name with a number (OAuth2).
+const SPEAKS_OF_A_SECRET = new RegExp(`\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`, 'i');
+const WELL_KNOWN = /^(sha|md|utf|iso|rfc|aes|rsa|hs|rs|es|ed|oauth|http|https|ipv|base|argon|bcrypt|scrypt|pbkdf|node|python|java|php|ruby|go|issue|pr|ticket|bug|task|story|step|line|page|port|chapter|section|sprint|q[1-4]|h[12]|fy|v)[-_]?\d/i;
+function looksMadeUp(word) {
+  if (word.length < 6 || !/[A-Za-z]/.test(word) || !/\d/.test(word)) return false;
+  if (/^[A-Z0-9_-]+$/.test(word) || WELL_KNOWN.test(word)) return false;
+  const digits = (word.match(/\d/g) || []).length;
+  const mixedPart = word.split(/[-_]+/).some((part) => part.length >= 4 && /[A-Za-z]/.test(part) && /\d/.test(part) && !/^v\d+$/i.test(part));
+  // ("40-character" and "top-10" have one separator: a made-up phrase has more parts.)
+  const separators = (word.match(/[-_]/g) || []).length;
+  return (digits >= 2 && separators >= 2) || (/[a-z]/.test(word) && /[A-Z]/.test(word) && word.length >= 8) || mixedPart;
+}
+function madeUpWordsNearASecretWord(text) {
+  return text.split(/(?<=[.!?\n])/).map((sentence) => {
+    if (!SPEAKS_OF_A_SECRET.test(sentence)) return sentence;
+    // Whole words only, and not part of a path, a file name or a version.
+    return sentence.replace(/(^|[^A-Za-z0-9_\/.-])([A-Za-z0-9][A-Za-z0-9_-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g,
+      (all, before, word) => (looksMadeUp(word) ? `${before}${MARK}` : all));
+  }).join('');
+}
+
 const looksLikeAValue = (v) => /\d/.test(v) || /[!@#$%^&*+~]/.test(v) || /[a-z][A-Z]/.test(v) || (v.match(/[-_]/g) || []).length >= 2;
 
 function saidInWords(text) {
@@ -69,7 +97,12 @@ function saidInWords(text) {
     return looksLikeAValue(core) ? `${lead}${link}${MARK}${tail}${after}` : all;
   });
   out = out.replace(SAID_BEFORE, (all, before, value, rest) => (looksLikeAValue(value) && !value.includes(MARK) && !value.includes('/') ? `${before}${MARK}${rest}` : all));
-  return out;
+  out = out.replace(SAID_USED, (all, lead, value) => {
+    const tail = (value.match(/[.!?),]+$/) || [''])[0];
+    const core = value.slice(0, value.length - tail.length);
+    return looksLikeAValue(core) && !core.includes(MARK) && !core.includes('/') ? `${lead}${MARK}${tail}` : all;
+  });
+  return madeUpWordsNearASecretWord(out);
 }
 
 // A long run of letters and digits that looks random rather than like a name.

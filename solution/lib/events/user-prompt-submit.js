@@ -23,7 +23,7 @@ const conditions = require('../conditions');
 const glob = require('../glob');
 const { projectRoot, stamp } = require('../project');
 const { scrubberFor } = require('../scrub');
-const { TASKS, ownWords, decisionSentences, maybeSentences, guessFields, pathsIn } = require('../detect');
+const { TASKS, ownWords, decisionSentences, maybeSentences, sentenceAfter, guessFields, pathsIn } = require('../detect');
 const { isProjectWide } = require('../generate');
 const { TAG, full, pendingNotice, maybeNotice, recallNotice } = require('../context');
 
@@ -136,14 +136,16 @@ module.exports = function userPromptSubmit(input) {
     const known = all.find((r) => ['active', 'pending'].includes(r.status) &&
       (r.source === source || shared(source, r.source) >= Math.max(3, Math.ceil(words(source).size * 0.7))));
     if (!known) {
-      const guess = guessFields(clean(found[0]).slice(0, 240), root);
+      // The sentence after the rule may say when it ends or why it exists; then it is part of the quote.
+      const { also, ...guess } = guessFields(clean(found[0]).slice(0, 240), root, { after: clean(sentenceAfter(prompt, found[0])).slice(0, 200) });
+      const quote = also && !source.includes(also) ? `${source} ${also}`.slice(0, 240) : source;
       // The scoring model, and any later reader, looks for a why. When the sentence gives
       // none, the record says so rather than leaving it empty.
       if (!guess.why) guess.why = 'not stated by the user';
       const rec = record.write(root, {
         ...record.blank(), ...guess,
         id: record.makeId(guess.rule, all.map((r) => r.id)),
-        status: 'pending', said_by: record.userSaid(root), date: stamp(), source,
+        status: 'pending', said_by: record.userSaid(root), date: stamp(), source: quote,
       });
       session.pending = [rec.id];
       session.shown.push(rec.id); // Claude is reading it right now

@@ -39,7 +39,9 @@ function fixtureGitConfig() {
   return file;
 }
 
-function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
+// `plugin: false` plays the same session without this plugin, for the comparison in
+// tests/e2e/with-and-without.js.
+function runClaude(project, prompt, { name = 'run', pathFirst = null, plugin = true } = {}) {
   const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
     GIT_CONFIG_GLOBAL: fixtureGitConfig(), GIT_CONFIG_NOSYSTEM: '1' };
   if (pathFirst) env.PATH = `${pathFirst}${path.delimiter}${env.PATH}`;
@@ -53,7 +55,7 @@ function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
     // PRECEDENT_E2E_MODEL=default leaves the choice to Claude Code, as a person's session would.
     ...(MODEL === 'default' ? [] : ['--model', MODEL]),
     '--setting-sources', 'project,local',
-    '--plugin-dir', SOLUTION,
+    ...(plugin ? ['--plugin-dir', SOLUTION] : []),
     '--permission-mode', 'acceptEdits',
     '--allowedTools', 'Bash',
     '--output-format', 'stream-json',

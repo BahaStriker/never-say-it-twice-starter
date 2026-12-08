@@ -1,0 +1,43 @@
+# Blind round 1: 40 prompts written by a fresh subagent that was given only the six jobs and a project layout.
+# It had not seen the plugin's code or its wording lists. Kept exactly as written. See tests/phrasing/blind.js.
+# TAG <tab> prompt [<tab> the made-up secret]   L lasting rule, LE with an end in words, F folder rule, S secret, O one-off
+L	We agreed in standup: every money amount is stored as integer cents, never floats, because rounding errors cost us two refunds last quarter.
+O	this function never returns when the cart is empty, fix it
+F	Anything under migrations is append-only: never edit a migration that already ran, write a new one, otherwise prod and staging drift apart.
+S	the staging db password is Copper-Heron-58, can you check why the migration hangs there?	Copper-Heron-58
+O	Why does tax.js always round down here?
+LE	Keep the old /v1 response shape exactly as is, the mobile apps still parse it. Once v2 ships we can drop that.
+L	use pnpm not npm in this repo, the lockfile gets wrecked otherwise
+O	don't touch that line, just rename the variable to orderTotal
+L	Fix the failing login test please. Also, going forward commit messages must start with the ticket number, since the release notes are generated from them.
+O	tests are green on my side now, thanks
+F	Nothing in src/billing gets changed without a matching test, finance audits that module every quarter.
+S	Door code for the device lab, pin: 4917 - anyway, please add a health check to the users handler.	4917
+LE	until Sara is back dont change the CI pipeline config, she's the only one who knows why half of it is there
+O	run the tests again until they pass, I think it's just flaky
+L	never force-push to main. we lost Tom's hotfix that way
+O	Is session.js the only place where we refresh the cookie?
+L	Decision: we're standardising on UTC for all timestamps so the reports stop disagreeing between regions.
+O	make sure this one compiles before you move on to the next file
+F	scripts/release.sh is off limits, do not modify it - ops signs its checksum and any change breaks the release.
+LE	Code freeze for the holiday sale: nothing gets merged to main without my explicit ok, a bad deploy now would cost real revenue. Lifts after the 15th.
+O	ok the rename is half done, from now on down to the end of users.js it should be userId too, finish it
+S	I set token = stg_tok_9d2mx4 in my shell, so the smoke test should reach the sandbox now, run it?	stg_tok_9d2mx4
+L	pls rememebr we dont use moment.js anymore, bundle size got huge - date-fns only
+O	still waiting on the CI run, nothing to do until it finishes
+L	Can you add pagination to the orders endpoint? By the way, every new endpoint has to be documented before merge, the support team relies on that to answer customers.
+O	Could you explain what this regex in orders.js does? I can never remember the lookahead syntax.
+F	Button.jsx looks fine now. For the record, the ui components folder takes function components only, no classes, since the design tooling can't read classes.
+LE	rename the helper to formatPrice, thx. oh and for this sprint we skip e2e tests, unit only, because staging is being rebuilt and they'd just fail
+O	add a loading state to Button.jsx, and don't forget the disabled style this time
+S	Our sandbox payment key, it's pay_test_k83Lq0Zr - why does invoice.js still get a 401 with it?	pay_test_k83Lq0Zr
+L	House rule: no console.log in committed code, it leaked customer emails into the logs last year.
+O	Always the same error: ECONNREFUSED on port 5432. what's going on?
+O	Skip the linter for now, I just want to see whether the endpoint responds.
+L	Convention: branch names are type/ticket-short-description, so that CI can pick the right pipeline.
+F	Update the README intro for me. And keep in mind the terraform folder belongs to the platform team: never edit or apply anything in there, just propose a diff.
+O	revert that last change, it broke the release script
+LE	While the audit is running, every commit has to be signed; the auditors verify signatures on each one.
+S	As the passphrase for the backup archive I used blue-kettle-7-lantern, now add a restore section to the README	blue-kettle-7-lantern
+O	Never mind the typo in the README, I'll fix that myself later
+L	Looks good, merge-ready I think. One thing for the future though: don't add new dependencies without asking me first, legal has to review every licence.

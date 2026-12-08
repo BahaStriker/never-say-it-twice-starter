@@ -282,7 +282,7 @@ function cmdRemember(root, flags, rest) {
   const all = record.readAll(root);
   const twin = all.find((r) => ['active', 'pending'].includes(r.status) && [r.source, r.rule].some((text) => normal(text) === normal(words)));
   if (twin) return [`already kept as ${twin.id} (${twin.status}); nothing was added`, ...show(twin)].join('\n');
-  const guess = guessFields(words, root);
+  const { also, ...guess } = guessFields(words, root); // (`also` is for the prompt hook: the sentence after the rule)
   let saved = record.write(root, {
     ...record.blank(), ...guess, why: guess.why || 'not stated by the user',
     id: record.makeId(guess.rule, all.map((r) => r.id)), status: 'active', said_by: record.userSaid(root), date: stamp(), source: words,
