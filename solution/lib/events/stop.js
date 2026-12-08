@@ -8,10 +8,13 @@
 const record = require('../record');
 const state = require('../state');
 const lessons = require('../lessons');
+const edits = require('../edits');
 const { projectRoot } = require('../project');
 const { TAG } = require('../context');
 
 module.exports = function stop(input) {
+  // What Claude wrote in this session is settled against the files as they stand now.
+  edits.settle(projectRoot(input.cwd), input.session_id);
   const session = state.load(input.session_id);
   const open = session.failures.filter((f) => f.instead && !f.asked);
   if (!session.pending.length && !open.length) return null;

@@ -16,6 +16,8 @@ const { sessionSummary } = require('../context');
 const priority = require('../priority');
 const usage = require('../usage');
 const team = require('../team');
+const edits = require('../edits');
+const { scrubberFor } = require('../scrub');
 
 // What the person is told the first time: what was read, what is tracked, and how to look.
 function welcome(files, tracked) {
@@ -32,6 +34,7 @@ function welcome(files, tracked) {
 module.exports = function sessionStart(input) {
   const root = projectRoot(input.cwd);
 
+  const newConversation = input.source === 'startup' || input.source === 'clear';
   // The first session in this project: nothing has been kept here yet.
   const firstTime = input.source === 'startup' && !record.readAll(root).length;
   // The lines already in the project's own CLAUDE.md and rules files are rules too.
@@ -103,12 +106,22 @@ module.exports = function sessionStart(input) {
     refreshIndex(root);
   }
 
+  // Lines an earlier session wrote that someone has taken out or rewritten since: said once.
+  const clean = scrubberFor(root);
+  const back = newConversation ? edits.changedBack(root, input.session_id) : [];
+  const backLines = back.slice(0, 3).map((b) => clean(`Changed back since an earlier session: ${b.gone} of the ${b.total} line${b.total === 1 ? '' : 's'} Claude wrote in \`${b.rel}\` on ${b.at} ${b.gone === 1 ? 'is' : 'are'} gone or rewritten (${b.how}).`));
+  if (back.length > 3) backLines.push(`The same goes for ${back.length - 3} more file${back.length === 4 ? '' : 's'}.`);
+  const toPerson = [firstTime ? welcome(ownFiles(root), imported.added.length) : '', clean(news),
+    back.length ? `Precedent noticed that lines Claude wrote in ${back.slice(0, 3).map((b) => `\`${b.rel}\``).join(', ')} were changed back since an earlier session. Claude will ask once whether a rule is behind it.` : '',
+  ].filter(Boolean).join('\n');
+
   return {
-    // The person is told once what was taken in; everything after that goes to Claude.
-    ...(firstTime ? { systemMessage: welcome(ownFiles(root), imported.added.length) } : news ? { systemMessage: news } : {}),
+    // What the person is told: once what was taken in, and whatever is news to them.
+    // Everything else goes to Claude.
+    ...(toPerson ? { systemMessage: toPerson } : {}),
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, news, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
+      additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, news: clean(news), changedBack: backLines, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
     },
   };
 };

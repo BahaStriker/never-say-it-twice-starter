@@ -1,4 +1,5 @@
 'use strict';
+// PostToolUse, after an edit: the lines Claude wrote are noted (see edits.js).
 // PostToolUse (Bash), after a command that worked:
 //   - if it fixes a command that failed a moment ago, keep the pair as a lesson;
 //   - if it moves, removes or merges things, check right away whether a rule has ended
@@ -10,6 +11,7 @@ const { isRecorderCommand } = require('../allow');
 const { projectRoot } = require('../project');
 const record = require('../record');
 const lessons = require('../lessons');
+const edits = require('../edits');
 const { note: noteFailure } = require('./post-tool-use-failure');
 const supersede = require('../supersede');
 const { regenerate } = require('../generate');
@@ -19,6 +21,11 @@ const { TAG, full, lessonNotice } = require('../context');
 const MOVES_THINGS = /(^|[;&|]\s*)(rm|mv)\b|\bgit\s+(mv|rm|merge|checkout|switch|pull|rebase|tag|branch|reset|cherry-pick)\b/;
 
 module.exports = function postToolUse(input) {
+  // An edit: the lines Claude wrote are noted, so a later session can tell when they were taken out again.
+  if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {
+    edits.note(input, projectRoot(input.cwd));
+    return null;
+  }
   if (input.tool_name !== 'Bash') return null;
   let command = String((input.tool_input && input.tool_input.command) || '');
 

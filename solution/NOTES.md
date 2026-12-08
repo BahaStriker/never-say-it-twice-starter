@@ -340,3 +340,17 @@ Changes made in the review round (each with a test that failed first):
     user.name`, that add, change or remove a rule file. INDEX.md is rebuilt at every
     session start, so it is right after a pull too. The commit id is kept as 16
     characters: the scrubber takes a full 40-character id for a secret and removes it.
+46. **Extension: lines Claude wrote that were changed back.** PostToolUse now also runs
+    for Edit, Write, MultiEdit and NotebookEdit (verified in a real session) and notes
+    the lines the edit added: as 12-character hashes, never as text, in this checkout's
+    `.usage.json`. Stop brings the note in line with the files as Claude left them, so
+    what Claude undid itself, a formatter or a checkout it ran, does not count. At the
+    next session start a file in which half or more of those lines are gone is reported
+    once, to Claude and to the person, with what git knows: the commit that took them out
+    and its author (a teammate is named), or that the change is not committed, or that
+    the lines never reached a commit. Claude is told to carry on and ask once, at the end
+    of its reply, whether a rule is behind it. Not reported: another branch than the one
+    the lines were written on (the note is kept), a renamed file whose lines stand (git's
+    rename is followed), files the plugin rewrites itself, anything under `.claude/`.
+    For a Write, "added" means not in the committed version of the file, because the
+    hook runs after the file was overwritten.

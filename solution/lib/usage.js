@@ -3,7 +3,8 @@
 // and not inside the rule files:
 //   used: how often each rule has come up (a tool call touched it, a prompt was about it);
 //   idle: how many sessions in a row each rule has not come up;
-//   head: the commit this checkout was at when the last session started.
+//   head: the commit this checkout was at when the last session started;
+//   edits: the lines Claude wrote in each file, as short hashes (see edits.js).
 // A rule file therefore changes only when the rule does, which is what lets a team commit
 // the rule files without ever conflicting on them. The counters are per person: the
 // folder's own .gitignore keeps this file out of git.
@@ -20,10 +21,10 @@ function read(root) {
   let data = {};
   try { data = JSON.parse(fs.readFileSync(fileFor(root), 'utf8')) || {}; } catch { /* nothing counted yet */ }
   const map = (value) => (value && typeof value === 'object' ? value : {});
-  return { used: map(data.used), idle: map(data.idle), head: typeof data.head === 'string' ? data.head : '' };
+  return { used: map(data.used), idle: map(data.idle), head: typeof data.head === 'string' ? data.head : '', edits: map(data.edits) };
 }
 
-function write(root, data) {
+function save(root, data) {
   safeWrite(fileFor(root), JSON.stringify(data, null, 1) + '\n', root);
   const ignore = path.join(memoryDir(root), '.gitignore');
   if (!fs.existsSync(ignore)) safeWrite(ignore, IGNORE, root);
@@ -40,7 +41,7 @@ function bump(root, ids) {
     data.used[id] = (Number(data.used[id]) || 0) + 1;
     delete data.idle[id];
   }
-  write(root, data);
+  save(root, data);
 }
 
 // A new session starts at commit `head`: each of these rules has gone one more session
@@ -50,8 +51,8 @@ function sessionStarted(root, ids, head) {
   const idle = {};
   for (const id of ids) idle[id] = (Number(data.idle[id]) || 0) + 1;
   const lastHead = data.head;
-  write(root, { used: data.used, idle, head: head || data.head });
+  save(root, { ...data, idle, head: head || data.head });
   return { idle, lastHead };
 }
 
-module.exports = { load, bump, sessionStarted };
+module.exports = { read, save, load, bump, sessionStarted };

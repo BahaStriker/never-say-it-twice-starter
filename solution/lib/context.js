@@ -25,7 +25,7 @@ function recorderHelp() {
 // What a new session is told.
 // `wide` are the rules for the whole project that are shown in full (the most important
 // ones, see priority.js) and `more` is how many others there are.
-function sessionSummary(records, { wide = [], more = 0, news = '', promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
+function sessionSummary(records, { wide = [], more = 0, news = '', changedBack = [], promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
   const active = records.filter((r) => r.status === 'active');
   const scoped = active.filter((r) => !isProjectWide(r) && r.said_by !== 'CLAUDE.md').length;
   const lines = [];
@@ -57,6 +57,12 @@ function sessionSummary(records, { wide = [], more = 0, news = '', promoted = []
   }
   for (const { rec, sessions } of idle) {
     lines.push(`The rule "${rec.rule}" has not come up in ${sessions} sessions. If it no longer matters, it is retired with: precedent end ${rec.id} --reason "..."`);
+  }
+  if (changedBack.length) {
+    lines.push(...changedBack,
+      'If that was done for a reason that should hold from now on, it belongs in the project memory. Carry on with what the user asks; ' +
+      'at the end of your reply, ask them once, in one sentence, whether a rule is behind it. If they name one, keep it with: ' +
+      'precedent remember "<their words>". This is not brought up again.');
   }
   lines.push(recorderHelp());
   return lines.join('\n');
