@@ -518,3 +518,10 @@ Changes made in the review round (each with a test that failed first):
     `auth=true` does not take "true" out of every later sentence. The hashes are of
     short, sometimes guessable values and are not salted per project: they are a net
     against repetition, not a way to store secrets, and the file stays out of git.
+64. **Blind rounds on secrets** (`tests/phrasing/blind-secrets-*.txt`, scored by
+    `tests/phrasing/blind-secrets.js`). What the first set changed, by kind: secret words
+    in other languages count as context ("das Passwort lautet ...", "la contraseña es
+    ...", "le mot de passe est ...", "a senha é ...", "hasło to ..."), as whole words
+    only; "logged into" and "signed into" count like "logged in"; and a word that looks
+    like a value is removed after "typed", "entered" or "pasted", whatever the sentence
+    is about. In the files "(at)" stands for the "@" of a URL with credentials.

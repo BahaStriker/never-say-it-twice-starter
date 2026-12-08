@@ -90,9 +90,22 @@ function looksMadeUp(word) {
 // it stands: "never log in to staging as admin with Orchid-Lamp-404 from scripts".
 const ABOUT_A_SECRET = new RegExp([
   `\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`,
-  '\\b(?:logins?|log(?:ged|ging|s)?[ -]?in|sign(?:ed|ing|s)?[ -]?in|signin|webhooks?|conn(?:ection)? strings?)\\b',
+  '\\b(?:logins?|log(?:ged|ging|s)?[ -]?in(?:to)?|sign(?:ed|ing|s)?[ -]?in(?:to)?|signin|webhooks?|conn(?:ection)? strings?)\\b',
   '\\b(?:the|a|my|our|your|wifi|wi-fi|admin|root|db|database|staging|prod|production|guest|lab)\\s+pass\\b|\\bpass\\s+(?:for|is|was)\\b|\\bpass\\s*[:=]',
 ].join('|'), 'i');
+
+// The same in other languages. People say secrets in the language they think in:
+// "das Passwort lautet ...", "la contraseña es ...", "le mot de passe est ...", "a senha é ...".
+// A word counts only as a whole word ("Schlüsselwort" is not "Schlüssel").
+const SECRET_WORDS_ELSEWHERE = ['passwort', 'passwörter', 'kennwort', 'kennwörter', 'schlüssel', 'geheimnis', 'zugangsdaten', 'anmeldedaten',
+  'zugangscode', 'losungswort', 'contraseña', 'contraseñas', 'clave', 'claves', 'llave', 'secreto', 'credenciales', 'código de acceso',
+  'mot de passe', 'mots de passe', 'mdp', 'clé', 'clef', 'jeton', 'identifiants', "code d'accès", 'senha', 'senhas', 'chave', 'chaves',
+  'segredo', 'credenciais', 'palavra-passe', 'chiave', 'chiavi', "parola d'ordine", 'segreto', 'credenziali', 'codice di accesso',
+  'wachtwoord', 'wachtwoorden', 'sleutel', 'inloggegevens', 'toegangscode', 'hasło', 'hasła', 'haslo', 'klucz', 'sekret',
+  'dane logowania', 'kod dostępu', 'lösenord', 'adgangskode', 'passord', 'salasana', 'heslo', 'jelszó', 'parolă', 'şifre', 'sifre',
+  'пароль', 'пароля', 'ключ', 'токен', 'секрет'];
+const ABOUT_A_SECRET_ELSEWHERE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SECRET_WORDS_ELSEWHERE.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+const aboutASecret = (sentence) => ABOUT_A_SECRET.test(sentence) || ABOUT_A_SECRET_ELSEWHERE.test(sentence);
 
 // Names that take a number: Node18, Http2Server, OAuth2, Release-2026, sha256.
 const TAKES_A_NUMBER = new Set(['sha', 'md', 'utf', 'iso', 'rfc', 'aes', 'rsa', 'hs', 'rs', 'es', 'ed', 'auth', 'oauth', 'http', 'https', 'ipv', 'base',
@@ -129,7 +142,7 @@ function looksLikeASecretValue(word) {
 function valuesInSentencesAboutASecret(text, known) {
   // (Sentences end at a full stop, "!" or "?" followed by a space: not inside "River!Stone2021".)
   return text.split(/(?<=[.!?]\s)|(?<=\n)/).map((sentence) => {
-    if (!ABOUT_A_SECRET.test(sentence)) return sentence;
+    if (!aboutASecret(sentence)) return typedValues(sentence, known);
     // A URL with a long random part in its path or query (a signed link, a hook of some
     // other service) goes as a whole.
     const withoutSecretUrls = sentence.replace(/https?:\/\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, (url) => {
@@ -148,6 +161,16 @@ function valuesInSentencesAboutASecret(text, known) {
       return looksLikeASecretValue(word) && !(known && known.has(word)) ? `${before}${name}${MARK}${tail}` : all;
     });
   }).join('');
+}
+
+// What someone typed, entered or pasted is often a secret, whatever the sentence is about:
+// "typed Harbor9Maple+ at the sudo prompt". Only a word that looks like a value goes.
+function typedValues(sentence, known) {
+  return sentence.replace(/\b((?:typed|entered|pasted|keyed in|punched in)\s+)([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/gi, (all, verb, found) => {
+    const tail = (found.match(/[!?]+$/) || [''])[0];
+    const word = found.slice(0, found.length - tail.length);
+    return looksLikeASecretValue(word) && !(known && known.has(word)) ? `${verb}${MARK}${tail}` : all;
+  });
 }
 
 // "staging creds are admin / Plum-Kettle-71", "the login is root:Kestrel7Wing": a pair. The
