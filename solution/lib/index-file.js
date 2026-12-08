@@ -11,6 +11,7 @@ const priority = require('./priority');
 const { memoryDir } = require('./project');
 const { safeWrite } = require('./safe-write');
 const { breaksByBeingThere } = require('./match');
+const { openFor } = require('./contradictions');
 
 const NAME = 'INDEX.md';
 const fileFor = (root) => path.join(memoryDir(root), NAME);
@@ -62,7 +63,7 @@ function textFor(records, root) {
     '## In force', ''];
   if (active.length) {
     lines.push(...table(['Status', 'Rule', 'Why', 'Who and when', 'Their words', 'Applies to', 'Ends when', 'Enforced'], active.map((rec) => [
-      rec.enforce === 'block' ? 'active, blocks' : 'active', ...common(rec),
+      (rec.enforce === 'block' ? 'active, blocks' : 'active') + (openFor(rec, records).length ? `, contradicts ${openFor(rec, records).map((id) => `\`${id}\``).join(', ')}` : ''), ...common(rec),
       rec.ends_when.length ? rec.ends_when.map(record.endWords).join(', or ') : 'never (until someone ends it)', enforcement(rec)])));
   } else lines.push('No rule is in force right now.');
   lines.push('', '## No longer in force', '');

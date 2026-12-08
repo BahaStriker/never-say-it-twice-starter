@@ -25,7 +25,7 @@ function userSaid(root) {
 
 // Front matter keys, in the order they are written.
 const KEYS = ['id', 'rule', 'why', 'kind', 'status', 'enforce', 'said_by', 'date', 'source', 'origin', 'origin_line',
-  'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'asked', 'supersedes', 'ended_reason'];
+  'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'asked', 'supersedes', 'contradicts', 'stands_with', 'ended_reason'];
 const TRIGGER_KEYS = ['tools', 'path_glob', 'command_regex', 'content_regex'];
 
 function blank() {
@@ -39,6 +39,9 @@ function blank() {
     ends_when: [], depends_on: [], broken_count: 0,
     asked: 0, // for an unconfirmed record: how many session starts it has been through
     supersedes: '', ended_reason: '',
+    // An active rule this one contradicts, while nobody has said which one wins; and the
+    // ones it was said to stand beside ("both stand").
+    contradicts: [], stands_with: [],
   };
 }
 
@@ -84,7 +87,7 @@ function parse(text) {
     inTrigger = top[1] === 'trigger';
     if (!inTrigger && KEYS.includes(top[1])) rec[top[1]] = readValue(top[2]);
   }
-  for (const key of ['applies_to', 'ends_when', 'depends_on']) {
+  for (const key of ['applies_to', 'ends_when', 'depends_on', 'contradicts', 'stands_with']) {
     if (!Array.isArray(rec[key])) rec[key] = isEmpty(rec[key]) ? [] : [String(rec[key])];
   }
   if (!rec.applies_to.length) rec.applies_to = ['all'];
@@ -134,6 +137,7 @@ function describe(rec) {
   lines.push(`- Said by: ${sourceWords(rec)}`);
   lines.push(`- Applies to: ${scopeWords(rec)}`);
   if (rec.ends_when.length) lines.push(`- Ends when: ${rec.ends_when.map(endWords).join(', or ')}`);
+  if (rec.contradicts.length && rec.status === 'active') lines.push(`- Contradicts: ${rec.contradicts.map((id) => `\`${id}\``).join(', ')} (not settled which one wins)`);
   let status = rec.status;
   if (rec.status === 'pending') status = 'pending: noted from the quote above, not yet confirmed';
   if (rec.status === 'unconfirmed') status = 'unconfirmed: noted from the quote above and never confirmed, so not in force';

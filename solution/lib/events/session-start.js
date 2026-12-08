@@ -17,6 +17,7 @@ const priority = require('../priority');
 const usage = require('../usage');
 const team = require('../team');
 const edits = require('../edits');
+const contradictions = require('../contradictions');
 const { scrubberFor } = require('../scrub');
 
 // What the person is told the first time: what was read, what is tracked, and how to look.
@@ -53,7 +54,7 @@ module.exports = function sessionStart(input) {
   if (input.source === 'startup' || input.source === 'clear') {
     for (const rec of records) {
       if (rec.status === 'pending') {
-        if (record.roleOf(rec.said_by) === 'user' && leavesNoDoubt(rec.source)) promoted.push(record.write(root, { ...rec, status: 'active' }));
+        if (record.roleOf(rec.said_by) === 'user' && leavesNoDoubt(rec.source)) promoted.push(contradictions.flag(root, record.write(root, { ...rec, status: 'active' })).saved);
         else unconfirmed.push(record.write(root, { ...rec, status: 'unconfirmed', asked: 1 }));
       } else if (rec.status === 'unconfirmed') {
         if (rec.asked >= 2) record.remove(root, rec.id);
@@ -76,7 +77,11 @@ module.exports = function sessionStart(input) {
     const counted = usage.sessionStarted(root, records.filter((rec) => rec.status === 'active' && !rec.origin && canComeUp(rec)).map((rec) => rec.id), head);
     idle = records.filter((rec) => counted.idle[rec.id] >= retireAfter).map((rec) => ({ rec, sessions: counted.idle[rec.id] }));
     // Rules that came in through git from someone else since the last session here.
-    news = team.newsLine(team.arrivedSince(root, counted.lastHead, head));
+    const arrived = team.arrivedSince(root, counted.lastHead, head);
+    news = team.newsLine(arrived);
+    // A rule that came in that way may contradict one that was agreed here.
+    for (const a of arrived) if (a.how === 'new' && a.rec.status === 'active') contradictions.flag(root, a.rec);
+    if (arrived.length) records = record.readAll(root);
   }
   let overrides = [];
   // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
@@ -121,7 +126,7 @@ module.exports = function sessionStart(input) {
     ...(toPerson ? { systemMessage: toPerson } : {}),
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, news: clean(news), changedBack: backLines, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
+      additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, news: clean(news), open: contradictions.unsettled(records), changedBack: backLines, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
     },
   };
 };

@@ -354,3 +354,20 @@ Changes made in the review round (each with a test that failed first):
     rename is followed), files the plugin rewrites itself, anything under `.claude/`.
     For a Write, "added" means not in the committed version of the file, because the
     hook runs after the file was overwritten.
+47. **Extension: a new rule that contradicts an active one** is said when it is saved
+    (`precedent record`, `precedent remember`, `/precedent:remember`, the provisional
+    record a hook writes, a rule promoted at session start, a rule that arrives through
+    git), with the older rule and who said it, and Claude asks which one wins. The new
+    rule is not held back, because in a session nobody answers it would be lost: both
+    stay in force, and the newer one carries `contradicts: [id]`, shown in its file, in
+    INDEX.md and in one line at session start until it is settled. Three ways to settle:
+    `--supersedes <old>` (the new one wins), `precedent forget <new>` (the old one wins),
+    `--both-stand` (remembered as `stands_with`, so the pair is not raised again). Only
+    what code can check exactly counts: a command one rule tells to run matches the
+    pattern by which the other stops commands; one tells to add or change things in a
+    folder the other freezes; one bans by name what the other tells to use; or the two
+    say the opposite in nearly the same words (three shared words, three quarters of
+    the shorter rule). Rules for different folders or tasks never contradict. Checked
+    for false alarms on the 100-rule fixture, the wording corpus and the public Python
+    repo's record: none. A CLAUDE.md line that a new rule outdates is still replaced
+    where it stands; that is not a contradiction.

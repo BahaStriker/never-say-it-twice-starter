@@ -96,4 +96,4 @@ function replace(root, by, olds) {
   return by;
 }
 
-module.exports = { outdatedBy, replace, rewritten, swapOf, startsItAnotherWay, tellsToUse };
+module.exports = { outdatedBy, replace, rewritten, swapOf, droppedBy, names, startsItAnotherWay, tellsToUse, usesOldWay };

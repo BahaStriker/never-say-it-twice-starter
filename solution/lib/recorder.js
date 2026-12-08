@@ -15,6 +15,7 @@ const { scrubberFor } = require('./scrub');
 const { regenerate } = require('./generate');
 const { refreshChanged } = require('./index-file');
 const supersede = require('./supersede');
+const contradictions = require('./contradictions');
 const full = (rec) => require('./context').full(rec);
 const { TASKS, pathsIn, guessEnd, guessFields, bansChanging } = require('./detect');
 const priority = require('./priority');
@@ -24,7 +25,7 @@ const { enforcement } = require('./index-file');
 const FLAGS = {
   record: { id: 0, rule: 0, why: 0, kind: 0, 'applies-to': 0, tools: 0, 'path-glob': 0, 'command-regex': 0,
     'content-regex': 0, 'ends-when': 0, 'depends-on': 0, 'said-by': 0, source: 0, supersedes: 0, enforce: 0,
-    'project-wide': true },
+    'project-wide': true, 'both-stand': true },
   remember: {},
   rules: {},
   check: { diff: 0 },
@@ -56,6 +57,7 @@ const USAGE = `precedent: the project's memory, kept in .claude/memory/
         [--said-by user|Claude|CLAUDE.md|observed-failure] [--enforce remind|block]
         [--supersedes <id>]      the rule this one replaces
         [--project-wide]         keep "all" although the quote names a folder
+        [--both-stand]           this rule and the one it was said to contradict both hold
   precedent end <id> --reason "<why it no longer applies>"   (or: precedent end <id> <the reason>)
   precedent dismiss <id>              drop a provisional record that is not a lasting rule
   precedent forget <id>               delete a record
@@ -216,10 +218,15 @@ function cmdRecord(root, flags) {
   // The rule it replaces: the one named, and any that still says to do what this one says not to.
   const olds = [...(replaced ? [replaced] : []), ...supersede.outdatedBy(saved, record.readAll(root)).filter((r) => !replaced || r.id !== replaced.id)];
   if (olds.length) saved = supersede.replace(root, saved, olds);
+  // "Both stand": the open question is closed, and not raised again for this pair.
+  if (flags['both-stand']) saved = record.write(root, { ...saved, stands_with: [...new Set([...saved.stands_with, ...saved.contradicts])], contradicts: [] });
+  // Does it contradict a rule that is still in force? Said now, settled by the person.
+  const { against } = contradictions.flag(root, saved);
   const changed = regenerate(root);
   saved = record.read(root, saved.id);
   return [`saved ${saved.id} (${saved.status})${note}`, ...show(saved),
     ...olds.map((old) => `  replaces: ${old.id} ("${old.rule}")${old.origin ? `, whose line in ${old.origin} was rewritten in place` : ''}`),
+    ...contradictions.notice(saved, against),
     wrote(saved, changed)].join('\n');
 }
 
@@ -263,10 +270,12 @@ function cmdRemember(root, flags, rest) {
   });
   const olds = supersede.outdatedBy(saved, record.readAll(root));
   if (olds.length) saved = supersede.replace(root, saved, olds);
+  const { against } = contradictions.flag(root, saved);
   const changed = regenerate(root);
   saved = record.read(root, saved.id);
   return [`saved ${saved.id} (${saved.status})`, ...show(saved),
     ...olds.map((old) => `  replaces: ${old.id} ("${old.rule}")${old.origin ? `, whose line in ${old.origin} was rewritten in place` : ''}`),
+    ...contradictions.notice(saved, against),
     wrote(saved, changed),
     `  to change its wording, scope or end: precedent record --id ${saved.id} --rule "..." --applies-to "..." --ends-when "..."`].join('\n');
 }

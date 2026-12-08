@@ -16,6 +16,7 @@
 const record = require('../record');
 const state = require('../state');
 const recorder = require('../recorder');
+const contradictions = require('../contradictions');
 const usage = require('../usage');
 const priority = require('../priority');
 const conditions = require('../conditions');
@@ -132,7 +133,9 @@ module.exports = function userPromptSubmit(input) {
       });
       session.pending = [rec.id];
       session.shown.push(rec.id); // Claude is reading it right now
-      parts.push(pendingNotice(rec));
+      // A rule that is still in force and says otherwise: Claude asks which one wins.
+      const { saved, against } = contradictions.flag(root, rec);
+      parts.push([pendingNotice(saved), ...contradictions.notice(saved, against)].join('\n'));
     }
   }
 

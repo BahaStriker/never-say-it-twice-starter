@@ -25,7 +25,7 @@ function recorderHelp() {
 // What a new session is told.
 // `wide` are the rules for the whole project that are shown in full (the most important
 // ones, see priority.js) and `more` is how many others there are.
-function sessionSummary(records, { wide = [], more = 0, news = '', changedBack = [], promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
+function sessionSummary(records, { wide = [], more = 0, news = '', changedBack = [], open = [], promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
   const active = records.filter((r) => r.status === 'active');
   const scoped = active.filter((r) => !isProjectWide(r) && r.said_by !== 'CLAUDE.md').length;
   const lines = [];
@@ -57,6 +57,11 @@ function sessionSummary(records, { wide = [], more = 0, news = '', changedBack =
   }
   for (const { rec, sessions } of idle) {
     lines.push(`The rule "${rec.rule}" has not come up in ${sessions} sessions. If it no longer matters, it is retired with: precedent end ${rec.id} --reason "..."`);
+  }
+  for (const { rec, other } of open.slice(0, 3)) {
+    lines.push(`Not settled which one wins: "${rec.rule}" (${rec.id}) contradicts "${other.rule}" (${other.id}). Both are in force. ` +
+      `When the user says which: precedent record --id ${rec.id} --supersedes ${other.id} (the newer wins), precedent forget ${rec.id} (the older wins), ` +
+      `or precedent record --id ${rec.id} --both-stand.`);
   }
   if (changedBack.length) {
     lines.push(...changedBack,
