@@ -1,0 +1,156 @@
+'use strict';
+// A passphrase written all in lower case, words and a number joined by "-" or "_"
+// (marble-comet-58), cannot be told from a branch or a host name by its shape. So such a
+// word goes unless it is known:
+//   - every word in it is an everyday tech word (build, agent, prod, west, alpine...), a
+//     word of the project's rule text, or a word of its file, folder, branch and tag names;
+//   - or the word itself is known: it stands in the project's record, is a file, a branch
+//     or a tag, or stands in one of the project's files on a line that does not name a secret.
+// The plugin's own ids, dates, and names that are known later must come through.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+
+const record = require('../../solution/lib/record');
+const { scrub, scrubberFor } = require('../../solution/lib/scrub');
+const { recordedInput, runHook, runPrecedent, newSession, removeSession } = require('../helpers/run-hook');
+const { makeProject, removeFixture, gitIn } = require('../helpers/fixture');
+
+const join = (...parts) => parts.join('');
+const clean = (text) => scrub(text, []);
+
+function everything(dir) {
+  const out = [];
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, e.name);
+      if (e.isDirectory()) { if (e.name !== '.git') walk(full); } else out.push(`${path.relative(dir, full)}\n${fs.readFileSync(full, 'utf8')}`);
+    }
+  };
+  walk(dir);
+  return out.join('\n');
+}
+
+test('a passphrase in lower case goes, with no word around it that says what it is', () => {
+  const said = {
+    [`it is ${join('marble', '-comet', '-58')} now, for the lab I mean`]: 'it is [removed] now, for the lab I mean',
+    [`once you are connected feed it ${join('pebble_', 'mango_', '7_drift')} and wait a minute`]: 'once you are connected feed it [removed] and wait a minute',
+    [`From now on the nightly job starts with ${join('walnut-', 'ferry-', '63-moss')}, never with my own account.`]: 'From now on the nightly job starts with [removed], never with my own account.',
+  };
+  for (const [text, expected] of Object.entries(said)) assert.strictEqual(clean(text), expected, text);
+});
+
+test('names made of everyday tech words stay, with no project to ask', () => {
+  for (const text of [
+    'Deploy to eu-west-1 from build-agent-04 on node-18-alpine.',
+    'The branch auth-rewrite-2026 holds token-service-v2.',
+    'Tag it release-2026-12 and run npm run build-prod-2 on staging-web-03.',
+    'Use x86_64-linux-gnu builds and the redis-cache-2 service.',
+    'Never use port 3000 in tests.',
+    'Never edit src/legacy/v2_helpers.py or docs/release-notes-2026-12.md.',
+    'Hosts db-migrate-02.intern and logs-eu-2.example.net are off limits.',
+    'The run on 2026-12-08 used commit 3fa9c1e7 and build 4.18.2-rc-1.',
+  ]) assert.strictEqual(clean(text), text);
+});
+
+test('names the project knows stay; a passphrase that stands on a password line in it still goes', () => {
+  const phrase = join('walnut-', 'ferry-', '63-moss');
+  const project = makeProject({
+    'package.json': '{ "name": "shop", "scripts": { "papaya-lint-3": "eslint ." } }\n',
+    'scripts/kiwi-sync-2': '#!/bin/sh\necho ok\n',
+    'tests/test_refunds.py': 'def test_plum_refund_after_15min():\n    assert True\n',
+    'docker-compose.yml': `services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: ${phrase}\n`,
+  });
+  try {
+    gitIn(project, 'branch', 'mango-checkout-7');
+    const here = scrubberFor(project);
+    for (const text of [
+      'Always run kiwi-sync-2 before a deploy.',
+      'Run npm run papaya-lint-3 before every commit.',
+      'Billing is off limits until mango-checkout-7 is merged.',
+      'The test test_plum_refund_after_15min is flaky, never skip it.',
+    ]) assert.strictEqual(here(text), text);
+    assert.strictEqual(here(`the db comes up with ${phrase} for now`), 'the db comes up with [removed] for now');
+    assert.strictEqual(here(`it is ${join('marble', '-comet', '-58')} now`), 'it is [removed] now');
+  } finally { removeFixture(project); }
+});
+
+test('the plugin\'s own ids come through: a number in the id, a second record of the same name, a rewrite', () => {
+  const project = makeProject({ 'README.md': '# Shop\n' });
+  try {
+    const one = record.write(project, { ...record.blank(), status: 'active', kind: 'prohibition', said_by: 'user', date: '2026-12-08T10:00Z',
+      rule: 'Never use port 3000 in tests.', why: 'the dev server holds it', source: 'never use port 3000 in tests' });
+    assert.match(one.id, /3000/);
+    const file = path.join(project, '.claude', 'memory', `${one.id}.md`);
+    assert.ok(fs.existsSync(file), 'the record is a file named after its id');
+    assert.ok(fs.readFileSync(file, 'utf8').includes(`id: ${one.id}`), fs.readFileSync(file, 'utf8'));
+    const again = record.write(project, { ...record.readAll(project).find((r) => r.id === one.id), broken_count: 2 });
+    assert.strictEqual(again.id, one.id);
+    const names = fs.readdirSync(path.join(project, '.claude', 'memory')).filter((name) => name.endsWith('.md') && name !== 'INDEX.md');
+    assert.deepStrictEqual(names, [`${one.id}.md`]);
+    assert.ok(fs.readFileSync(file, 'utf8').includes('2026-12-08'), 'the date is still there');
+  } finally { removeFixture(project); }
+});
+
+test('an id given by hand that holds a passphrase is not taken, and the passphrase is nowhere', () => {
+  const phrase = join('marble', '-comet', '-58');
+  const project = makeProject({ 'README.md': '# Shop\n' });
+  try {
+    const out = runPrecedent(project, ['record', '--id', `use-${phrase}-for-vpn`, '--rule', 'Always connect through the office gateway first.',
+      '--why', 'the build hosts are not reachable otherwise', '--source', 'always connect through the office gateway first', '--said-by', 'user', '--kind', 'decision']);
+    assert.strictEqual(record.readAll(project).length, 1);
+    assert.ok(!everything(project).includes(phrase), everything(project));
+    assert.strictEqual(out.code, 0, out.out);
+    assert.ok(!out.out.includes(phrase), out.out);
+  } finally { removeFixture(project); }
+});
+
+test('what the scrubber remembers of a removed phrase does not eat dates', () => {
+  const project = makeProject({ 'README.md': '# Shop\n' });
+  try {
+    assert.strictEqual(scrubberFor(project)(`it is ${join('kiwi-', 'drop-', '2026-12')} now`), 'it is [removed] now');
+    const rec = record.write(project, { ...record.blank(), status: 'active', kind: 'convention', said_by: 'user', date: '2026-12-08T10:00Z',
+      rule: 'Releases are cut on the first Monday of 2026-12 and tagged release-2026-12.', why: 'the freeze starts then', source: 'cut on the first monday' });
+    const text = fs.readFileSync(path.join(project, '.claude', 'memory', `${rec.id}.md`), 'utf8');
+    assert.ok(text.includes('2026-12-08T10:00Z') && text.includes('of 2026-12 and tagged release-2026-12'), text);
+  } finally { removeFixture(project); }
+});
+
+test('a name that was removed while unknown is kept once the project knows it', () => {
+  const name = join('plum-', 'bake-', '9-tart');
+  const project = makeProject({ 'README.md': '# Shop\n' });
+  const sessions = [newSession(), newSession()];
+  const say = (session, prompt) => runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session, change: { prompt } }));
+  try {
+    say(sessions[0], `From now on always run ${name} before a deploy, because it warms the cache.`);
+    assert.ok(!everything(project).includes(name), 'unknown: removed');
+    fs.writeFileSync(path.join(project, name), '#!/bin/sh\necho warm\n');
+    say(sessions[1], `From now on always run ${name} before a release, because it warms the cache.`);
+    const rules = record.readAll(project).map((r) => r.rule);
+    assert.ok(rules.some((rule) => rule.includes(name)), JSON.stringify(rules));
+  } finally { removeFixture(project); sessions.forEach(removeSession); }
+});
+
+test('a branch named in a rule stays in the record after the branch is gone', () => {
+  const project = makeProject({ 'README.md': '# Shop\n' });
+  try {
+    gitIn(project, 'branch', 'lychee-cart-8');
+    const rec = record.write(project, { ...record.blank(), status: 'active', kind: 'prohibition', said_by: 'user', date: '2026-12-08T10:00Z',
+      rule: 'Do not touch src/cart until the branch is merged.', why: 'it is being rewritten', source: 'do not touch src/cart', ends_when: ['branch-merged:lychee-cart-8'] });
+    gitIn(project, 'branch', '-D', 'lychee-cart-8');
+    const again = record.write(project, { ...record.readAll(project).find((r) => r.id === rec.id), broken_count: 1 });
+    assert.deepStrictEqual(again.ends_when, ['branch-merged:lychee-cart-8']);
+    assert.deepStrictEqual(record.readAll(project)[0].ends_when, ['branch-merged:lychee-cart-8']);
+  } finally { removeFixture(project); }
+});
+
+test('asking the project never throws: no such folder, and a folder that is not a repository', () => {
+  const phrase = join('marble', '-comet', '-58');
+  assert.strictEqual(scrubberFor('/nonexistent/precedent-nowhere')(`it is ${phrase} now`), 'it is [removed] now');
+  const bare = fs.mkdtempSync(path.join(fs.realpathSync('/tmp'), 'precedent-bare-'));
+  try {
+    fs.writeFileSync(path.join(bare, 'quince-relay-4'), 'x\n');
+    assert.strictEqual(scrubberFor(bare)(`it is ${phrase} now, start quince-relay-4 first`), 'it is [removed] now, start quince-relay-4 first');
+  } finally { fs.rmSync(bare, { recursive: true, force: true }); }
+});

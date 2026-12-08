@@ -94,13 +94,20 @@ whole list.
 ## Secrets said in words, and ends said in words
 
 - **On wordings it has not seen, the plugin still keeps some secrets.** Five blind sets
-  written to be hard scored 4 to 6 kept of 20 when first met (docs/evidence.md). What it
-  misses most: a passphrase written all in lower case, words and a number joined by "-",
-  "_" or "." (`quiet-otter-41-lamp`). By shape that is a branch or a host name, and it is
-  kept unless the sentence says "the password is ..." or it was typed right after "typed"
-  or "entered". The second kind: a short code or a hex value of fewer than 18 characters
-  in a sentence with no word for a secret that the plugin knows, above all in languages
-  whose words change their endings.
+  written to be hard scored 4 to 6 kept of 20 when first met (docs/evidence.md). What is
+  still missed: a short code or a hex value of fewer than 18 characters in a sentence
+  with no word for a secret that the plugin knows, above all in languages whose words
+  change their endings; and a passphrase in lower case that is joined by dots
+  (`word.word.7pm.word`), because host names, file names and settings look the same.
+- **A lowercase name with a number that the project does not know is removed.** A
+  passphrase written in lower case with "-" or "_" (`quiet-otter-41-lamp`) has the shape
+  of a branch or a host name, so it goes unless every word in it is an everyday tech word
+  or a word of the project's names, or the name itself stands in the project (a file, a
+  branch, a tag, a line of a file). The cost: "always run kiwi-sync-2 first" becomes
+  "always run [removed] first" when no `kiwi-sync-2` exists yet. Say it again once it
+  exists and it is kept. The other way round: a passphrase made only of such words
+  (`prod-backup-2026`), or one that already stands in a project file on a line that does
+  not name a secret, is kept unless the sentence says what it is.
 - **A secret by its shape goes even where it is not one**: a word of ten or more
   characters in which upper case, lower case and digits take turns five times or more, a
   run of 18 or more hex characters, a full 40-character commit id.

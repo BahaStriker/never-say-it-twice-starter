@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const MARK = '[removed]';
 
@@ -395,6 +396,187 @@ function secretsByShape(text, known) {
   }));
 }
 
+// A passphrase written all in lower case: words and a number joined by "-" or "_"
+// (marble-comet-58, pebble_mango_7_drift). By its shape it is a branch, a slug or a host
+// name, so shape cannot decide. What decides is whether the word is known:
+//   - every word in it (three letters or more) is an everyday tech word, a word of the
+//     project's own rule text, or a word of its file, folder, branch and tag names;
+//   - or the word itself is known: it stands in the project's record, is the name of a
+//     file, a folder, a branch or a tag, or stands in one of the project's files on a line
+//     that does not name a secret ("POSTGRES_PASSWORD: marble-comet-58" teaches nothing).
+// An unknown one goes, wherever it stands. The project is only asked when the cheap
+// checks do not settle it, within a fixed budget, and nothing of it is kept.
+// Words joined by dots are left alone: they are host names, file names and settings.
+const EVERYDAY_TECH_WORDS = new Set(`
+  prod production dev devel development staging stage stg test tests testing uat demo preview sandbox local localhost int
+  integration perf load canary nightly live internal external public private
+  build builds builder agent agents runner runners worker workers node nodes host hosts server servers srv database dbs sql
+  cache queue broker redis postgres postgresql mysql maria mariadb mongo mongodb kafka rabbit rabbitmq elastic elasticsearch
+  search api apis app apps web www cdn proxy gateway vpn vpc nat dns cluster pod pods svc service services job jobs cron task
+  tasks batch lambda function func edge origin backend frontend front back mobile ios android desktop client admin portal
+  dashboard console panel site sites store shop bucket buckets storage volume disk backup backups replica replicas primary
+  secondary master main slave leader follower reader writer read write shard zone region rack bastion jump jumphost relay
+  mail smtp imap ftp sftp ssh ldap ingress egress router switch firewall monitor monitoring metrics logs log logging trace
+  tracing alert alerts grafana prometheus kibana sentry jenkins gitlab github bitbucket docker kube kubernetes helm terraform
+  ansible vault consul nginx apache haproxy envoy istio
+  west east north south central northeast northwest southeast southwest aws gcp azure cloud europe america asia global
+  release releases hotfix feature feat fix bugfix patch beta alpha lts stable latest next current old new legacy version ver
+  sprint milestone quarter week day month year rewrite refactor cleanup upgrade update migrate migration migrations rollout
+  rollback freeze launch review notes plan
+  alpine ubuntu debian centos rhel fedora slim bullseye bookworm buster jammy focal noble linux gnu musl amd arm aarch darwin
+  win windows macos mac osx bsd unknown
+  nodejs python ruby java php golang rust dotnet deno bun npm pnpm yarn pip poetry gem cargo maven gradle composer webpack
+  vite babel eslint prettier jest mocha pytest phpunit rspec junit cypress playwright selenium chrome chromium firefox safari
+  react vue angular svelte nuxt express django flask rails laravel symfony spring fastapi graphql rest grpc http https tcp udp
+  tls ssl json xml yaml yml csv html css scss sass typescript javascript bash shell
+  auth login logout signup signin oauth sso token session user users account accounts profile order orders payment payments
+  pay billing invoice invoices checkout cart catalog product products inventory shipping customer customers email
+  notification notifications sms push report reports export import sync restore upload download file files image images
+  media video audio doc docs data config configs settings core common shared utils util lib libs src pkg cmd bin scripts
+  tools infra ops devops platform base module modules plugin plugins theme
+  unit smoke regression stress bench benchmark fixture fixtures mock stub spec suite case flaky retry retries timeout
+  blue green red one two first second tmp temp draft wip poc mvp sample example hello world foo bar baz
+  claude sonnet opus haiku fable gpt gemini llama mistral turbo mini pro flash model precedent
+  min mins sec secs minute hour daily weekly monthly
+  deploy deployment run start stop restart install setup init clean lint format check compile bundle publish serve watch debug
+  the and for with from into onto over under until till after before since when while where what which who how why not
+  never always only also just still then than that this these those there here are was were has have had will would can
+  could should must may might does did done use used using per via any all each every some none both more most less least
+  other same such own out off down about above below between through during again once
+`.split(/\s+/).filter(Boolean));
+// (The last three lines: what scripts do, and the small words that slugs and ids are joined with.)
+const isEveryday = (word) => EVERYDAY_TECH_WORDS.has(word) || (word.endsWith('s') && EVERYDAY_TECH_WORDS.has(word.slice(0, -1)));
+
+const A_PHRASE = /^[a-z0-9]+(?:[-_][a-z0-9]+){2,}$/;
+const wordsIn = (word) => word.toLowerCase().match(/[a-z]{3,}/g) || [];
+// Two words or more and a digit: build-agent-04 and marble-comet-58, not eu-west-1 or 2026-12-08.
+const isALowercasePhrase = (word) => A_PHRASE.test(word) && /\d/.test(word) && new Set(wordsIn(word)).size >= 2;
+
+// What the project's names and files know. Kept in memory for this process only.
+const SKIPPED_FOLDERS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'build', 'target', '.venv', 'venv', '__pycache__', '.next', '.cache', 'coverage']);
+const NAMED_LIKE_A_SECRET = /(^|\/)\.env|secret|credential|passw|htpasswd|\.netrc|id_rsa|id_ed25519|\.(?:pem|key|p12|pfx|jks|keystore)$/i;
+const NOT_TEXT = /\.(?:png|jpe?g|gif|webp|ico|pdf|zip|gz|tgz|bz2|xz|7z|jar|war|class|so|dylib|dll|exe|bin|woff2?|ttf|eot|otf|mp[34]|mov|avi|wav|sqlite3?|db|lock|min\.js|map)$/i;
+const NAMES_A_SECRET_ON_THE_LINE = /pass(?:word|wd|phrase|code)?|pwd|secret|token|api[_-]?key|private[_-]?key|credential|\bpin\b/i;
+const MOST_NAMES = 20000;
+const MOST_FILES = 2000;
+const MOST_BYTES_A_FILE = 256 * 1024;
+const MOST_BYTES = 8 * 1024 * 1024;
+const projects = new Map();
+
+function gitLines(dir, args) {
+  try {
+    return execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000, maxBuffer: 32 * 1024 * 1024 }).split('\0').join('\n').split('\n').filter(Boolean);
+  } catch { return null; }
+}
+
+function walked(dir) {
+  const out = [];
+  const walk = (folder, depth) => {
+    if (depth > 6 || out.length >= MOST_NAMES) return;
+    let entries = [];
+    try { entries = fs.readdirSync(path.join(dir, folder), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const rel = folder ? `${folder}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) { if (!SKIPPED_FOLDERS.has(entry.name)) walk(rel, depth + 1); } else if (entry.isFile()) out.push(rel);
+      if (out.length >= MOST_NAMES) return;
+    }
+  };
+  walk('', 0);
+  return out;
+}
+
+function projectKnowledge(dir) {
+  if (projects.has(dir)) return projects.get(dir);
+  const knowledge = { names: null, texts: null, asked: new Map() };
+  projects.set(dir, knowledge);
+  return knowledge;
+}
+
+// The names of the project: its files and folders, branches and tags. Whole, and as words.
+function namesOf(dir) {
+  const knowledge = projectKnowledge(dir);
+  if (knowledge.names) return knowledge.names;
+  const whole = new Set();
+  const words = new Set();
+  let files = [];
+  try {
+    if (fs.statSync(dir).isDirectory()) files = (gitLines(dir, ['ls-files', '-co', '--exclude-standard', '-z']) || walked(dir)).sort().slice(0, MOST_NAMES);
+  } catch { files = []; }
+  const refs = files.length || fs.existsSync(path.join(dir, '.git')) ? (gitLines(dir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes', 'refs/tags']) || []).slice(0, 2000) : [];
+  for (const name of [...files, ...refs]) {
+    if (name.startsWith('.claude/memory/')) continue;
+    for (const part of name.split('/')) {
+      whole.add(part);
+      whole.add(part.replace(/\.[A-Za-z0-9]+$/, ''));
+      for (const word of wordsIn(part)) words.add(word);
+    }
+  }
+  for (const ref of refs) whole.add(ref);
+  knowledge.names = { whole, words, files };
+  return knowledge.names;
+}
+
+// Does the word stand in one of the project's files, on a line that does not name a secret?
+function standsInAFile(dir, word) {
+  const knowledge = projectKnowledge(dir);
+  if (knowledge.asked.has(word)) return knowledge.asked.get(word);
+  if (!knowledge.texts) {
+    knowledge.texts = [];
+    let bytes = 0;
+    for (const rel of namesOf(dir).files) {
+      if (knowledge.texts.length >= MOST_FILES || bytes >= MOST_BYTES) break;
+      if (rel.startsWith('.claude/') || NAMED_LIKE_A_SECRET.test(rel) || NOT_TEXT.test(rel)) continue;
+      try {
+        const file = path.join(dir, rel);
+        const size = fs.statSync(file).size;
+        if (!size || size > MOST_BYTES_A_FILE) continue;
+        const text = fs.readFileSync(file, 'utf8');
+        if (text.includes('\0')) continue;
+        bytes += size;
+        knowledge.texts.push(text);
+      } catch { /* a file that cannot be read knows nothing */ }
+    }
+  }
+  let found = false;
+  for (const text of knowledge.texts) {
+    for (let at = text.indexOf(word); at !== -1 && !found; at = text.indexOf(word, at + word.length)) {
+      const before = text[at - 1] || ' ';
+      const after = text[at + word.length] || ' ';
+      if (/[A-Za-z0-9_-]/.test(before) || /[A-Za-z0-9_-]/.test(after)) continue;
+      const line = text.slice(text.lastIndexOf('\n', at) + 1, (text.indexOf('\n', at) + 1 || text.length + 1) - 1);
+      if (!NAMES_A_SECRET_ON_THE_LINE.test(line.split(word).join(' '))) found = true;
+    }
+    if (found) break;
+  }
+  knowledge.asked.set(word, found);
+  return found;
+}
+
+// `known` is what projectWords() returns: the words of the project's rule text, with the
+// project's folder on it. Without it only the everyday words count.
+function phraseIsKnown(word, known) {
+  try {
+    if (known && known.has(word)) return true;
+    const unknown = wordsIn(word).filter((part) => !isEveryday(part) && !(known && known.parts && known.parts.has(part)));
+    if (!unknown.length) return true;
+    const dir = known && known.projectDir;
+    if (!dir) return false;
+    // A record's id: its file is there (looked up now, since the record may be a moment old).
+    if (fs.existsSync(path.join(dir, '.claude', 'memory', `${word}.md`))) return true;
+    const names = namesOf(dir);
+    if (names.whole.has(word) || unknown.every((part) => names.words.has(part))) return true;
+    return standsInAFile(dir, word);
+  } catch { return false; }
+}
+
+function lowercasePhrases(text, known, taken) {
+  return outsideLinks(text, (piece) => piece.replace(/(^|[^A-Za-z0-9_\/.-])([a-z0-9]+(?:[-_][a-z0-9]+){2,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/g, (all, before, word) => {
+    if (!isALowercasePhrase(word) || phraseIsKnown(word, known)) return all;
+    if (taken) taken.push(word);
+    return `${before}${MARK}`;
+  }));
+}
+
 // A long run of letters and digits that looks random rather than like a name.
 const LONG_RUN = /[A-Za-z0-9+_=-]{24,}/g;
 
@@ -568,7 +750,9 @@ function wordsOf(text) {
   return found;
 }
 // Only what looks like a value is remembered, never an ordinary word: a digit or a symbol in it.
-const worthRemembering = (value) => value.length >= 4 && value.length <= 200 && !value.includes(MARK) && (/\d/.test(value) || /[!@#$%^&*+~]/.test(value));
+// And never a date or a part of one ("2026-12" out of "kiwi-drop-2026-12"): it would take the date out of everything written later.
+const A_DATE = /^(?:(?:19|20)\d{2}[-_]\d{1,2}(?:[-_]\d{1,2})?|\d{1,2}[-_]\d{1,2})$/;
+const worthRemembering = (value) => value.length >= 4 && value.length <= 200 && !value.includes(MARK) && !A_DATE.test(value) && (/\d/.test(value) || /[!@#$%^&*+~]/.test(value));
 const takeOut = (text, value) => (value.length >= 6 ? text.split(value).join(MARK) : text.replace(alone(value), MARK));
 
 // The hashes of what earlier processes removed in this project.
@@ -592,14 +776,26 @@ function scrub(text, secrets, known, remembered) {
   out = codesInGroups(secretsInCommands(secretsInUrls(out)));
   out = saidInWords(out, known);
   out = secretsByShape(out, known);
+  const phrases = [];
+  out = lowercasePhrases(out, known, phrases);
   out = out.replace(LONG_RUN, (run) => (looksRandom(run) ? MARK : run));
-  // What just went is remembered...
-  if (out !== before) for (const word of wordsOf(before)) if (worthRemembering(word) && !out.includes(word)) removedNow.add(word);
-  // ...and what went before, here or in an earlier process, goes again.
-  for (const value of removedNow) if (out.includes(value)) out = takeOut(out, value);
+  // What just went is remembered. Of a lowercase phrase only the whole: its parts are
+  // ordinary words and numbers ("kettle-2027" out of "harbor-kettle-2027").
+  if (out !== before) {
+    for (const word of wordsOf(before)) {
+      if (!worthRemembering(word) || out.includes(word)) continue;
+      if (phrases.some((phrase) => phrase !== word && phrase.includes(word))) continue;
+      removedNow.add(word);
+    }
+  }
+  // ...and what went before, here or in an earlier process, goes again. Unless it is a
+  // lowercase phrase that is known by now: the branch exists, the script was added.
+  const knownByNow = (word) => isALowercasePhrase(word) && phraseIsKnown(word, known);
+  for (const value of removedNow) if (out.includes(value) && !knownByNow(value)) out = takeOut(out, value);
   if (remembered && remembered.size) {
     for (const word of wordsOf(out)) {
-      if (worthRemembering(word) && (remembered.has(hashOf(word)) || remembered.has(hashOf(word.toLowerCase())))) out = takeOut(out, word);
+      if (!worthRemembering(word) || knownByNow(word)) continue;
+      if (remembered.has(hashOf(word)) || remembered.has(hashOf(word.toLowerCase()))) out = takeOut(out, word);
     }
   }
   return out;
@@ -607,10 +803,10 @@ function scrub(text, secrets, known, remembered) {
 
 // The second net, right before a file is written: every known secret and everything this
 // process removed, looked for once more in the text as it will be written.
-function lastCheck(text, secrets) {
+function lastCheck(text, secrets, known) {
   let out = String(text);
   for (const value of secrets || []) if (out.includes(value)) out = takeOut(out, value);
-  for (const value of removedNow) if (out.includes(value)) out = takeOut(out, value);
+  for (const value of removedNow) if (out.includes(value) && !(isALowercasePhrase(value) && phraseIsKnown(value, known))) out = takeOut(out, value);
   return out;
 }
 
@@ -625,9 +821,13 @@ function scrubberFor(projectDir) {
 
 // The words the project's own rule text already uses (.claude/memory and .claude/rules):
 // a word that stands in a rule from earlier is a name of this project, not a secret that
-// was just said. Only words that could be taken for a value are collected.
+// was just said. Two kinds are collected: words that could be taken for a value, and
+// lowercase phrases (ids, branches); and of every word its parts, for phraseIsKnown().
+// The set carries the project's folder, so that the same knowledge is asked on every path.
 function projectWords(projectDir) {
   const words = new Set();
+  words.parts = new Set();
+  words.projectDir = projectDir || '';
   if (!projectDir) return words;
   for (const dir of [path.join(projectDir, '.claude', 'memory'), path.join(projectDir, '.claude', 'rules')]) {
     let names = [];
@@ -635,16 +835,28 @@ function projectWords(projectDir) {
     for (const name of names.slice(0, 500)) {
       let text = '';
       try { text = fs.readFileSync(path.join(dir, name), 'utf8'); } catch { continue; }
-      for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,}/g)) if (looksLikeASecretValue(m[0])) words.add(m[0]);
+      for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,}/g)) {
+        if (looksLikeASecretValue(m[0]) || isALowercasePhrase(m[0])) words.add(m[0]);
+      }
+      for (const part of wordsIn(text)) words.parts.add(part);
     }
   }
   return words;
 }
 
-// Would this one word be changed by the scrubber, wherever it stands? Asked about ids:
-// an id is a file name and is quoted in commands, so it has to come through untouched.
-function wouldBeRemoved(word, secrets, remembered) {
-  return scrub(word, secrets, undefined, remembered) !== word || looksLikeASecretValue(word);
+// The same knowledge, and on top of it the words of one more text, and words that are
+// known whole: for an id, which is made from its rule, and for the file a record is in.
+function alsoKnowing(known, text, whole = []) {
+  const more = new Set([...(known || []), ...whole]);
+  more.parts = new Set([...((known && known.parts) || []), ...wordsIn(String(text || ''))]);
+  more.projectDir = (known && known.projectDir) || '';
+  return more;
 }
 
-module.exports = { scrub, scrubberFor, knownSecrets, projectWords, rememberedIn, removedHashes, lastCheck, wouldBeRemoved, parseEnvFile, MARK };
+// Would this one word be changed by the scrubber, wherever it stands? Asked about ids:
+// an id is a file name and is quoted in commands, so it has to come through untouched.
+function wouldBeRemoved(word, secrets, remembered, known) {
+  return scrub(word, secrets, known, remembered) !== word || looksLikeASecretValue(word);
+}
+
+module.exports = { scrub, scrubberFor, knownSecrets, projectWords, alsoKnowing, wordsIn, rememberedIn, removedHashes, lastCheck, wouldBeRemoved, parseEnvFile, MARK };

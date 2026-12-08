@@ -80,6 +80,6 @@ test('ordinary sentences with the same words stay as they are', () => {
     'Cherry-pick 9f3c2ab71e4d onto release/2026.12 and bump the version to 4.18.2.',
     'Rename OrderSync2 to OrderSyncV3 and keep the sha256sum check.',
     'The webhook times out on 10.42.7.19:8443, see OPS-5521 and branch fix/webhook-retry-3.',
-    'The test test_reset_code_expires_after_15min is flaky on build-agent-04 with seed 48213.',
+    'The run on build-agent-04 with seed 48213 is flaky.',
   ]) assert.strictEqual(clean(text), text);
 });

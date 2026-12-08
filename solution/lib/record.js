@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { memoryDir, gitUserName } = require('./project');
 const { safeWrite } = require('./safe-write');
-const { scrub, knownSecrets, rememberedIn, wouldBeRemoved } = require('./scrub');
+const { scrub, knownSecrets, projectWords, alsoKnowing, wordsIn, rememberedIn, wouldBeRemoved } = require('./scrub');
 
 const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
 // pending: noted by a hook in this turn, waiting for Claude to complete or dismiss it.
@@ -194,10 +194,19 @@ function changedProjects() {
 function safeId(root, id, rule) {
   const secrets = knownSecrets(root, process.env);
   const remembered = rememberedIn(root);
-  if (id && !wouldBeRemoved(id, secrets, remembered)) return id;
+  // An id is made of the words of its rule: those are known here, on top of what the
+  // project knows. A word in an id that is neither (a passphrase) is not taken.
+  const known = projectWords(root);
+  const cleanRule = scrub(String(rule || 'rule'), secrets, known, remembered);
+  // (A word of the id may be another form of a word of the rule: "rotation" for "rotate".)
+  const ruleWords = wordsIn(cleanRule);
+  const sameStart = (a, b) => { const n = Math.min(4, a.length, b.length); return a.slice(0, n) === b.slice(0, n); };
+  const forms = wordsIn(String(id || '')).filter((word) => ruleWords.some((other) => sameStart(word, other)));
+  const here = alsoKnowing(known, `${cleanRule} ${forms.join(' ')}`);
+  if (id && !wouldBeRemoved(id, secrets, remembered, here)) return id;
   const taken = readAll(root).map((r) => r.id).filter((other) => other !== id);
-  const fresh = makeId(scrub(String(rule || 'rule'), secrets, undefined, remembered), taken);
-  return wouldBeRemoved(fresh, secrets, remembered) ? makeId(fresh.replace(/\d+/g, ' '), taken) : fresh;
+  const fresh = makeId(cleanRule, taken);
+  return wouldBeRemoved(fresh, secrets, remembered, alsoKnowing(here, '', [fresh])) ? makeId(fresh.replace(/\d+/g, ' '), taken) : fresh;
 }
 
 function write(root, rec) {

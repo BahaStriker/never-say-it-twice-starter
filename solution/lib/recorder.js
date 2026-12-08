@@ -148,7 +148,7 @@ function cmdRecord(root, flags) {
   // (An id that holds a secret, or that names a kind of secret followed by what looks like
   // its value, as in "door-pin-4821", is not taken: the id is then made from the rule as kept.)
   const holdsAValue = (id) => { const m = id.match(NAMES_A_SECRET); return Boolean(m) && (/\d.*\d/.test(m[2]) || /^\d+$/.test(m[2])); };
-  const takeId = flags.id && record.safeId(root, flags.id, '') === flags.id && !holdsAValue(flags.id);
+  const takeId = flags.id && record.safeId(root, flags.id, text('rule', 240) || (rec && rec.rule) || '') === flags.id && !holdsAValue(flags.id);
   if (isNew) rec = { ...record.blank(), id: takeId ? flags.id : '', said_by: 'Claude', date: stamp() };
 
   for (const [flag, key, max] of [['rule', 'rule', 240], ['why', 'why', 300], ['source', 'source', 240],

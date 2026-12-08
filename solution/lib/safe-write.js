@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { scrub, knownSecrets, projectWords, rememberedIn, lastCheck, MARK } = require('./scrub');
+const { scrub, knownSecrets, projectWords, alsoKnowing, rememberedIn, lastCheck, MARK } = require('./scrub');
 
 // Writes text to file after taking secrets out. projectDir says where to look for .env files.
 // Returns the text that was written.
@@ -18,9 +18,12 @@ const { scrub, knownSecrets, projectWords, rememberedIn, lastCheck, MARK } = req
 // somewhere else, in some other way. The unscrubbed text is never written.
 function safeWrite(target, text, projectDir, { keepExistingLines = false } = {}) {
   const secrets = knownSecrets(projectDir, process.env);
-  const known = projectWords(projectDir);
+  // (A record is in a file named after its id, and record.safeId() has looked at the id:
+  // inside its own file the id is a known word.)
+  const name = path.basename(target);
+  const known = alsoKnowing(projectWords(projectDir), '', [name.replace(/\.[A-Za-z0-9]+$/, '')]);
   const remembered = rememberedIn(projectDir);
-  const cleaned = (part) => lastCheck(scrub(part, secrets, known, remembered), secrets);
+  const cleaned = (part) => lastCheck(scrub(part, secrets, known, remembered), secrets, known);
   let clean = cleaned(text);
   if (keepExistingLines && clean !== text) {
     let existing = new Set();
@@ -30,7 +33,6 @@ function safeWrite(target, text, projectDir, { keepExistingLines = false } = {})
       .join('\n');
   }
   // A file is not named after a secret either.
-  const name = path.basename(target);
   const safeName = cleaned(name).split(MARK).join('removed');
   const file = safeName === name ? target : path.join(path.dirname(target), safeName);
   fs.mkdirSync(path.dirname(file), { recursive: true });

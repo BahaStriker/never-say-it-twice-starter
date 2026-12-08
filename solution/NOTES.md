@@ -571,3 +571,31 @@ Changes made in the review round (each with a test that failed first):
     "Admin" or "Test", which end passwords), the name of an algorithm after "use ... for"
     (`RS256`, `Ed25519`), and a key pattern with placeholders (`sess:{userId}:{deviceId}`).
     A password of two words and a number (`Velvet77Moon`) still goes.
+70. **A passphrase in lower case goes unless the project knows it** (the person decided
+    this after note 68: "Build it"). A word written all in lower case, two words or more
+    and a number joined by "-" or "_" (`marble-comet-58`), has the shape of a branch or a
+    host name, so shape cannot decide. It goes unless it is known: every word in it is an
+    everyday tech word (a fixed list in `scrub.js`: prod, build, agent, west, alpine,
+    release, the small words slugs are joined with), a word of the project's rule text,
+    or a word of its file, folder, branch and tag names; or the word itself stands in the
+    record, is a file, folder, branch or tag, or stands in one of the project's files on
+    a line that does not name a secret (`POSTGRES_PASSWORD: marble-comet-58` teaches
+    nothing; neither does a file named like a secret). The project is asked only when the
+    cheap checks do not settle it: names through `git ls-files -co --exclude-standard`
+    (or a walk), then file contents in sorted order within a budget (2,000 files, 256 KB
+    a file, 8 MB in all); over the budget counts as unknown. Nothing of it is written
+    anywhere, and the lookup never throws.
+    What had to change with it:
+    - one verdict on every path: `safeWrite`, `scrubberFor`, `record.safeId` and
+      `wouldBeRemoved` all pass the same knowledge (`projectWords`, which now carries the
+      project's folder and takes every lowercase phrase already in the record as known);
+    - ids: an id is made of the words of its rule, so those words are known when the id
+      is judged, and so are other forms of them in an id given by hand ("rotation" for
+      "rotate"); inside its own file a record's id is known, and so is any word that is
+      the name of a record file. An id given by hand that holds a passphrase is not taken;
+    - remembering: of a removed phrase only the whole is remembered, never its parts
+      ("kettle-2027"), and never a date ("2026-12"); and a phrase that is known by now
+      (the branch exists, the script was added) is no longer removed because it once was.
+    Left alone on purpose: words joined by dots (host names, file names, settings).
+    The cost: a name with a number that the project does not have yet, made of words
+    that are not everyday tech words, is removed ("always run [removed] first").
