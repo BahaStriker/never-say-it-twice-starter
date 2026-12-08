@@ -1,7 +1,7 @@
 'use strict';
 // Writes the record out to the files Claude Code reads by itself:
 //   - rules for the whole project: a managed section in CLAUDE.md;
-//   - rules for certain folders: .claude/rules/nsit-<folder>.md with `paths:`.
+//   - rules for certain folders: .claude/rules/precedent-<folder>.md with `paths:`.
 // Both are always rebuilt from the record. Only active rules are written; ended, stale,
 // superseded and pending ones stay in the record only. Rules for a task are in neither
 // file: the hooks bring those up when the task comes up.
@@ -16,7 +16,7 @@ const priority = require('./priority');
 
 const { START, END, claudeMdPath, agentsMdOnly, launchFiles, ownFiles, ownItems, findItem, bulletOf } = require('./own-files');
 
-const NOTE = '<!-- Written from .claude/memory/ by never-say-it-twice. Change a rule with the `nsit` command, not by hand. -->';
+const NOTE = '<!-- Written from .claude/memory/ by precedent. Change a rule with the `precedent` command, not by hand. -->';
 
 const globsOf = (rec) => rec.applies_to.filter((s) => s !== 'all' && !s.startsWith('task:'));
 const isProjectWide = (rec) => rec.applies_to.includes('all');
@@ -56,14 +56,14 @@ function folderOf(rec, root) {
 }
 
 function rulesFileName(folder, taken) {
-  const base = 'nsit-' + (folder.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'scoped');
+  const base = 'precedent-' + (folder.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'scoped');
   let name = base;
   for (let n = 2; taken.has(name + '.md'); n++) name = `${base}-${n}`;
   return name + '.md';
 }
 
 // What the generated section ends with when not every rule is shown.
-const moreLine = (n) => `${n} more rule${n === 1 ? ' is' : 's are'} kept in \`.claude/memory/\` and still enforced. \`nsit list\` shows them all.`;
+const moreLine = (n) => `${n} more rule${n === 1 ? ' is' : 's are'} kept in \`.claude/memory/\` and still enforced. \`precedent list\` shows them all.`;
 
 // Keeps the project's own files in step with the record, line by line:
 //   - a line whose rule was replaced by a newer one becomes that newer rule, in place,
@@ -185,7 +185,7 @@ function regenerate(root) {
     if (!changed.includes(path.relative(root, mdFile))) changed.push(path.relative(root, mdFile));
   }
 
-  // .claude/rules/nsit-*.md, one file per folder. Claude Code loads it when a file under
+  // .claude/rules/precedent-*.md, one file per folder. Claude Code loads it when a file under
   // one of its paths is read. A rule for less than the whole folder says so on its line.
   const rulesDir = path.join(root, '.claude', 'rules');
   const groups = new Map();
@@ -203,7 +203,7 @@ function regenerate(root) {
     wanted.set(rulesFileName(folder, wanted), text);
   }
   let existing = [];
-  try { existing = fs.readdirSync(rulesDir).filter((n) => /^nsit-.*\.md$/.test(n)); } catch { /* no rules folder */ }
+  try { existing = fs.readdirSync(rulesDir).filter((n) => /^precedent-.*\.md$/.test(n)); } catch { /* no rules folder */ }
   for (const name of existing) {
     if (wanted.has(name)) continue;
     fs.rmSync(path.join(rulesDir, name), { force: true });

@@ -9,7 +9,7 @@ const { spawnSync } = require('child_process');
 
 const REPO = path.join(__dirname, '..', '..');
 const RUN_JS = path.join(REPO, 'solution', 'hooks', 'run.js');
-const NSIT = path.join(REPO, 'solution', 'bin', 'nsit');
+const PRECEDENT = path.join(REPO, 'solution', 'bin', 'precedent');
 
 // The tests must not pick up the name of whoever runs them from their own git config:
 // a record only carries a name when a test sets one in the fixture project.
@@ -35,7 +35,7 @@ function runHook(event, stdin, { cwd, env = {} } = {}) {
     input: typeof stdin === 'string' ? stdin : JSON.stringify(stdin),
     cwd: cwd || (stdin && stdin.cwd) || process.cwd(),
     // Claude Code points CLAUDE_PROJECT_DIR at the project for every hook.
-    env: { ...process.env, ...NO_GIT_IDENTITY, CLAUDE_PLUGIN_ROOT: path.join(REPO, 'solution'), CLAUDE_PROJECT_DIR: (stdin && stdin.cwd) || '', NSIT_DEBUG: '1', ...env },
+    env: { ...process.env, ...NO_GIT_IDENTITY, CLAUDE_PLUGIN_ROOT: path.join(REPO, 'solution'), CLAUDE_PROJECT_DIR: (stdin && stdin.cwd) || '', PRECEDENT_DEBUG: '1', ...env },
     encoding: 'utf8',
   });
   let json = null;
@@ -44,9 +44,9 @@ function runHook(event, stdin, { cwd, env = {} } = {}) {
   return { code: result.status, stdout: result.stdout, stderr: result.stderr, json, context };
 }
 
-// Runs the recorder the way Claude does through Bash: `nsit <args>` inside the project.
-function runNsit(project, args, { env = {} } = {}) {
-  const result = spawnSync('node', [NSIT, ...args], {
+// Runs the recorder the way Claude does through Bash: `precedent <args>` inside the project.
+function runPrecedent(project, args, { env = {} } = {}) {
+  const result = spawnSync('node', [PRECEDENT, ...args], {
     cwd: project,
     env: { ...process.env, ...NO_GIT_IDENTITY, CLAUDE_PROJECT_DIR: project, ...env },
     encoding: 'utf8',
@@ -57,7 +57,7 @@ function runNsit(project, args, { env = {} } = {}) {
 // A session id no other test uses. Its temp state is removed when the test file is done.
 let counter = 0;
 const made = [];
-const sessionStateDir = (session) => path.join(os.tmpdir(), 'nsit-' + session);
+const sessionStateDir = (session) => path.join(os.tmpdir(), 'precedent-' + session);
 const removeSession = (session) => fs.rmSync(sessionStateDir(session), { recursive: true, force: true });
 const newSession = () => {
   const session = `test-${process.pid}-${Date.now()}-${++counter}`;
@@ -66,4 +66,4 @@ const newSession = () => {
 };
 process.on('exit', () => made.forEach(removeSession));
 
-module.exports = { recordedInput, runHook, runNsit, newSession, sessionStateDir, removeSession, REPO, RUN_JS, NSIT };
+module.exports = { recordedInput, runHook, runPrecedent, newSession, sessionStateDir, removeSession, REPO, RUN_JS, PRECEDENT };

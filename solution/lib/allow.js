@@ -43,7 +43,7 @@ function isRecorderCommand(command) {
   const words = shellWords(String(command || '').trim());
   if (!words || words.length < 2) return false;
   const [program, name, ...rest] = words;
-  if (program !== 'nsit') {
+  if (program !== 'precedent') {
     try { if (fs.realpathSync(program) !== fs.realpathSync(RECORDER)) return false; } catch { return false; }
   }
   const known = FLAGS[name];

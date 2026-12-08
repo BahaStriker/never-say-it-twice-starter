@@ -8,16 +8,16 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const SOLUTION = path.join(__dirname, '..', '..', 'solution');
-const MODEL = process.env.NSIT_E2E_MODEL || 'sonnet';
+const MODEL = process.env.PRECEDENT_E2E_MODEL || 'sonnet';
 // Every run's raw output is kept here, outside the repo, for looking into failures.
-const LOGS = path.join(os.tmpdir(), 'nsit-e2e-logs');
+const LOGS = path.join(os.tmpdir(), 'precedent-e2e-logs');
 
 let runNumber = 0;
 
 // A stand-in for pnpm, for machines that do not have it: it runs the package.json script
 // the way pnpm would, announcing itself as pnpm. Returns the folder to put on the PATH.
 function pnpmShim() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nsit-pnpm-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'precedent-pnpm-'));
   fs.writeFileSync(path.join(dir, 'pnpm'), [
     '#!/usr/bin/env node',
     "const { spawnSync } = require('child_process');",
@@ -34,7 +34,7 @@ function pnpmShim() {
 // A git identity for the sessions, so that the records carry a made-up name and never the
 // name of whoever runs the tests.
 function fixtureGitConfig() {
-  const file = path.join(os.tmpdir(), 'nsit-e2e-gitconfig');
+  const file = path.join(os.tmpdir(), 'precedent-e2e-gitconfig');
   fs.writeFileSync(file, '[user]\n\tname = Jane Doe\n\temail = jane@example.invalid\n');
   return file;
 }
@@ -50,7 +50,7 @@ function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync('claude', [
     '-p', prompt,
-    // NSIT_E2E_MODEL=default leaves the choice to Claude Code, as a person's session would.
+    // PRECEDENT_E2E_MODEL=default leaves the choice to Claude Code, as a person's session would.
     ...(MODEL === 'default' ? [] : ['--model', MODEL]),
     '--setting-sources', 'project,local',
     '--plugin-dir', SOLUTION,
@@ -88,7 +88,7 @@ function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
   }
   // Everything this plugin's hooks put into the conversation.
   const hookSaid = events.filter((e) => e.type === 'system' && e.subtype === 'hook_response')
-    .map((e) => String(e.output || e.stdout || '')).filter((text) => text.includes('[nsit]')).join('\n');
+    .map((e) => String(e.output || e.stdout || '')).filter((text) => text.includes('[precedent]')).join('\n');
   return {
     hookSaid,
     code: result.status,
@@ -101,10 +101,10 @@ function runClaude(project, prompt, { name = 'run', pathFirst = null } = {}) {
     commands: toolUses.filter((t) => t.name === 'Bash').map((t) => t.input.command),
     // Each Bash call with what came back: { command, error, text }.
     bash: toolUses.filter((t) => t.name === 'Bash').map((t) => ({ command: t.input.command, ...(t.result || { error: true, text: '' }) })),
-    // Denials that came from this plugin, recognisable by their [nsit] reason.
-    nsitDenials: toolResults.filter((r) => r.error && r.text.includes('[nsit]')).map((r) => r.text),
+    // Denials that came from this plugin, recognisable by their [precedent] reason.
+    precedentDenials: toolResults.filter((r) => r.error && r.text.includes('[precedent]')).map((r) => r.text),
     // The plugin is loaded and nothing failed to load.
-    pluginLoaded: (init.plugins || []).some((p) => p.name === 'never-say-it-twice') && !init.plugin_errors,
+    pluginLoaded: (init.plugins || []).some((p) => p.name === 'precedent') && !init.plugin_errors,
   };
 }
 

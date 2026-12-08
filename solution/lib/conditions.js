@@ -145,7 +145,7 @@ function overrideLine(rec) {
   }
   const what = rec.status === 'stale' ? 'is STALE' : 'has ENDED';
   const hint = rec.status === 'stale'
-    ? ` It is no longer enforced. If it should follow the code, record it again for the new place with \`nsit record --supersedes ${rec.id} ...\`.`
+    ? ` It is no longer enforced. If it should follow the code, record it again for the new place with \`precedent record --supersedes ${rec.id} ...\`.`
     : ' Ignore it, even if CLAUDE.md or an earlier message still shows it.';
   const inPlace = rec.origin ? (/ moved to /.test(rec.ended_reason)
     ? ` Its line in ${rec.origin} was updated to the new path.`

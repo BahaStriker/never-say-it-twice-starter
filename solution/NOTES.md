@@ -20,7 +20,7 @@ means the docs say so and I did not test it.
 - A deny reaches Claude as an error tool result: `PreToolUse:Bash hook error: <reason>`.
   Claude read it and retried the same command, and the retry ran. The denied call is
   also listed in the final `result.permission_denials`, next to ordinary permission
-  denials. So tests must look for the `[nsit]` reason, not for "a denial".
+  denials. So tests must look for the `[precedent]` reason, not for "a denial".
 - A Stop block reaches Claude as a user message `Stop hook feedback:\n<reason>`. The next
   Stop input has `stop_hook_active: true`. Docs: after 8 blocks in a row the turn ends anyway.
 - Context over 10,000 characters is moved to a file and Claude only gets a 2,000 character
@@ -262,7 +262,7 @@ Changes made in the review round (each with a test that failed first):
     replaces the line it contradicts.
 33. **The check "all, but the quote names a path" does not apply to lessons:** a file in
     the failed command is not where the lesson applies.
-34. **Two extensions:** `nsit why <path>`, and a count of sessions in which a rule did not
+34. **Two extensions:** `precedent why <path>`, and a count of sessions in which a rule did not
     come up, with a pointer in the summary after 20.
 35. **A lesson that only changes how a command is started** ("use `uv run pytest`, not
     `pytest`") concerns a written line only where a command starts with the old way, and
@@ -285,7 +285,7 @@ Changes made in the review round (each with a test that failed first):
 39. **`.claude/memory/INDEX.md` is the whole record on one page:** rules in force first
     (status, rule, why, who and when, their words, where, until when, how enforced), then
     what ended, went stale or was replaced, each with its reason. It is rewritten at the
-    end of every hook and every `nsit` command in which a rule file was written or
+    end of every hook and every `precedent` command in which a rule file was written or
     removed, through the same scrubbing write as everything else.
 40. **A lesson about how a task runs keeps what made the difference, and belongs to the
     task.** Output piping, flags and settings that only change what is printed or left
@@ -300,3 +300,9 @@ Changes made in the review round (each with a test that failed first):
     settings left out are a fixed list of ones that never do. A lesson of the kind "use
     `pnpm test`, not `npm test`" (the same thing started another way) stays a rule for
     the whole project: it says which runner the project uses.
+41. **The plugin is called Precedent.** Its command is `precedent` (on Claude's PATH from
+    the plugin's `bin/`), its messages are tagged `[precedent]`, the generated section of
+    CLAUDE.md stands between `<!-- precedent:start -->` and `<!-- precedent:end -->`, the
+    rules files are `.claude/rules/precedent-*.md`, and the test settings are
+    `PRECEDENT_E2E_MODEL` and `PRECEDENT_RETIRE_AFTER`. Earlier notes and work-log
+    entries use the old names (`nsit`, never-say-it-twice).

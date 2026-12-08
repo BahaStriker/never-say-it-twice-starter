@@ -8,7 +8,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const record = require('../../solution/lib/record');
-const { recordedInput, runHook, runNsit, newSession, removeSession } = require('../helpers/run-hook');
+const { recordedInput, runHook, runPrecedent, newSession, removeSession } = require('../helpers/run-hook');
 const { makeFixture, removeFixture } = require('../helpers/fixture');
 
 function setup(t, { claudeMd } = {}) {
@@ -81,20 +81,20 @@ test('job 5: the lesson from a failed command replaces the wrong line where it s
   const next = open();
   next.start();
   assert.strictEqual(count(md(), 'pnpm test`, not'), 1);
-  assert.ok(!md().includes('never-say-it-twice:start'), 'no second copy in a generated section');
+  assert.ok(!md().includes('precedent:start'), 'no second copy in a generated section');
   assert.strictEqual(record.readAll(project).filter((r) => r.status === 'active').length, 2);
 });
 
-test('job 5: a decision recorded with nsit replaces the line it contradicts; a named line too', (t) => {
+test('job 5: a decision recorded with precedent replaces the line it contradicts; a named line too', (t) => {
   const { project, open, md } = setup(t);
   open().start();
-  const saved = runNsit(project, ['record', '--rule', 'Use pnpm, not npm.', '--why', "The lockfile is pnpm's.", '--source', 'we use pnpm here', '--said-by', 'user', '--kind', 'decision']);
+  const saved = runPrecedent(project, ['record', '--rule', 'Use pnpm, not npm.', '--why', "The lockfile is pnpm's.", '--source', 'we use pnpm here', '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(saved.code, 0, saved.out);
   assert.match(saved.out, /replaces: run-tests-npm-test \("Run tests with `npm test`\."\), whose line in CLAUDE\.md was rewritten in place/);
   assert.ok(md().includes("\n- Use pnpm, not npm. Why: The lockfile is pnpm's. [user, "));
-  assert.ok(!md().includes('`npm test`') && !md().includes('never-say-it-twice:start'));
+  assert.ok(!md().includes('`npm test`') && !md().includes('precedent:start'));
 
-  const named = runNsit(project, ['record', '--rule', 'Put HTTP handlers in src/http/.', '--why', 'The api folder is being split.', '--source', 'handlers go in src/http now',
+  const named = runPrecedent(project, ['record', '--rule', 'Put HTTP handlers in src/http/.', '--why', 'The api folder is being split.', '--source', 'handlers go in src/http now',
     '--said-by', 'user', '--kind', 'decision', '--project-wide', '--supersedes', 'api-handlers-live-src-api']);
   assert.strictEqual(named.code, 0, named.out);
   assert.ok(md().includes('\n- Put HTTP handlers in src/http/. Why: The api folder is being split. [user, '));
@@ -102,7 +102,7 @@ test('job 5: a decision recorded with nsit replaces the line it contradicts; a n
   assert.strictEqual(md().split('\n').filter((l) => l.startsWith('- ')).length, 2, 'still two instruction lines');
 
   // Rewording a rule later keeps its one line in step.
-  runNsit(project, ['record', '--id', 'use-pnpm-not-npm', '--rule', 'Use pnpm for everything, not npm.']);
+  runPrecedent(project, ['record', '--id', 'use-pnpm-not-npm', '--rule', 'Use pnpm for everything, not npm.']);
   assert.ok(md().includes('\n- Use pnpm for everything, not npm. Why:') && count(md(), 'not npm') === 1, md());
 });
 
@@ -110,10 +110,10 @@ test('job 5: saying a rule that is already written does not add it again', (t) =
   const { project, open, md } = setup(t);
   open().start();
   const own = md();
-  const again = runNsit(project, ['record', '--rule', 'Run tests with npm test', '--why', 'That is the test command.', '--source', 'run tests with npm test']);
+  const again = runPrecedent(project, ['record', '--rule', 'Run tests with npm test', '--why', 'That is the test command.', '--source', 'run tests with npm test']);
   assert.match(again.out, /same rule as the existing record/);
   assert.strictEqual(count(md(), 'npm test'), 1);
-  assert.ok(!md().includes('never-say-it-twice:start'));
+  assert.ok(!md().includes('precedent:start'));
   assert.strictEqual(md().split('\n').length, own.split('\n').length);
 });
 
@@ -187,7 +187,7 @@ test('jobs 2 and 5: a line about code that is missing is flagged, not deleted, a
 test('job 5: "use X, not Y" corrects every line that says to use Y, and deletes none', (t) => {
   const { project, open, md } = setup(t, { claudeMd: '# Shop\n\n- Run tests with `npm test`.\n- Build with `npm run build` before a release.\n- The npm registry mirror is documented in `scripts/only-pnpm.js`.\n' });
   open().start();
-  const saved = runNsit(project, ['record', '--rule', 'Use pnpm, not npm.', '--why', "The lockfile is pnpm's.", '--source', 'we use pnpm here', '--said-by', 'user', '--kind', 'decision']);
+  const saved = runPrecedent(project, ['record', '--rule', 'Use pnpm, not npm.', '--why', "The lockfile is pnpm's.", '--source', 'we use pnpm here', '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(saved.code, 0, saved.out);
   assert.deepStrictEqual(md().split('\n').slice(2, 5), [
     `- Use pnpm, not npm. Why: The lockfile is pnpm's. [user, ${record.read(project, 'use-pnpm-not-npm').date}]`,
@@ -205,9 +205,9 @@ test('job 6: a rule written in CLAUDE.md that keeps getting broken is blocked', 
   s.start();
   assert.strictEqual(s.edit('src/api/users.js').stdout, '');
   const first = denied(s.edit('src/billing/invoice.js'));
-  assert.match(first, /^\[nsit\] Not run: this action goes against a rule of this project\./);
+  assert.match(first, /^\[precedent\] Not run: this action goes against a rule of this project\./);
   assert.ok(first.includes("Said by the project's own CLAUDE.md on "), first);
-  assert.match(denied(s.edit('src/billing/invoice.js')), /^\[nsit\] Blocked\. This rule has been broken before \(2 times\)/);
+  assert.match(denied(s.edit('src/billing/invoice.js')), /^\[precedent\] Blocked\. This rule has been broken before \(2 times\)/);
 
   const bash = (command) => runHook('PreToolUse', recordedInput('pre-bash', { project, session: newSession(), change: { tool_input: { command } } }));
   assert.ok(denied(bash('git push --force origin main')));
@@ -313,11 +313,11 @@ test('a project with only an AGENTS.md keeps being read: a new CLAUDE.md imports
   assert.ok(!fs.existsSync(path.join(project, 'CLAUDE.md')), 'nothing to write yet, so no CLAUDE.md is created');
   assert.strictEqual(record.readAll(project).length, 3, 'the AGENTS.md is read as the instruction file');
 
-  const saved = runNsit(project, ['record', '--rule', 'Write commit messages in the imperative.', '--why', 'The changelog is built from them.',
+  const saved = runPrecedent(project, ['record', '--rule', 'Write commit messages in the imperative.', '--why', 'The changelog is built from them.',
     '--source', 'commit messages in the imperative please', '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(saved.code, 0, saved.out);
   const created = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
-  assert.ok(created.startsWith('@AGENTS.md\n\n<!-- never-say-it-twice:start -->'), created);
+  assert.ok(created.startsWith('@AGENTS.md\n\n<!-- precedent:start -->'), created);
   open().start();
   assert.strictEqual(record.readAll(project).filter((r) => r.origin === 'AGENTS.md' && r.status === 'active').length, 3, 'still tracked through the import');
 });
@@ -330,7 +330,7 @@ test('job 5: a rule replaces the line it outdates however Claude words it, going
   open().start();
 
   // As a real session recorded it: the rule reworded, the user's sentence as the source.
-  const saved = runNsit(project, ['record', '--rule', 'Type check with `uv run --frozen ty check`; do not use pyright', '--why', 'The project moved off pyright; ty is a lot faster.',
+  const saved = runPrecedent(project, ['record', '--rule', 'Type check with `uv run --frozen ty check`; do not use pyright', '--why', 'The project moved off pyright; ty is a lot faster.',
     '--source', 'fyi we moved off pyright last sprint: use `uv run --frozen ty check`, not `uv run --frozen pyright`, for type checking - ty is a lot faster.',
     '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(saved.code, 0, saved.out);
@@ -343,7 +343,7 @@ test('job 5: a rule replaces the line it outdates however Claude words it, going
   // With nothing but the rule to go by: "stop using X", "X is deprecated", "do not use X".
   for (const [rule, id] of [['Stop using ruff format; format with `uv run --frozen black .`.', 'format-uv-run-frozen-ruff-format'],
     ['`uv run --frozen ruff check .` is deprecated here, lint with `make lint`.', 'lint-uv-run-frozen-ruff-check']]) {
-    const next = runNsit(project, ['record', '--rule', rule, '--why', 'Tooling changed.', '--source', 'tooling changed', '--said-by', 'user', '--kind', 'decision']);
+    const next = runPrecedent(project, ['record', '--rule', rule, '--why', 'Tooling changed.', '--source', 'tooling changed', '--said-by', 'user', '--kind', 'decision']);
     assert.strictEqual(next.code, 0, next.out);
     assert.ok(next.out.includes(`replaces: ${id}`), next.out);
   }

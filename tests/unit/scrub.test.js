@@ -90,8 +90,8 @@ test('values from the project .env and from the environment are known secrets', 
 test('safeWrite: nothing planted reaches the fixture tree', (t) => {
   const dir = makeFixture();
   t.after(() => removeFixture(dir));
-  process.env.NSIT_TEST_TOKEN = secrets.exportedSecret;
-  t.after(() => { delete process.env.NSIT_TEST_TOKEN; });
+  process.env.PRECEDENT_TEST_TOKEN = secrets.exportedSecret;
+  t.after(() => { delete process.env.PRECEDENT_TEST_TOKEN; });
 
   assert.deepStrictEqual(findLeaks(dir), [], 'the fixture starts clean outside the planted files');
 

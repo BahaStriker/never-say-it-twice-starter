@@ -1,5 +1,5 @@
 {
-  "description": "Never say it twice: keeps a project record and enforces it.",
+  "description": "Precedent: keeps a project record and enforces it.",
   "hooks": {
     "SessionStart": [
       {

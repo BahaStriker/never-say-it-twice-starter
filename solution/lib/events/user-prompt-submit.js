@@ -139,7 +139,7 @@ module.exports = function userPromptSubmit(input) {
     const prose = rec.ends_when.filter((p) => p.startsWith('prose:')).map((p) => p.slice(6));
     if (!prose.length || !HAPPENED.test(prompt)) continue;
     if (prose.some((text) => shared(prompt, `${text} ${rec.rule}`) >= 1)) {
-      parts.push(`${TAG} The rule "${rec.rule}" ends when: ${prose.join(', or ')}. If this message means that has happened, it is ended with: nsit end ${rec.id} --reason "..."`);
+      parts.push(`${TAG} The rule "${rec.rule}" ends when: ${prose.join(', or ')}. If this message means that has happened, it is ended with: precedent end ${rec.id} --reason "..."`);
     }
   }
 

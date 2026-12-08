@@ -8,7 +8,7 @@ const path = require('path');
 
 const record = require('../../solution/lib/record');
 const detect = require('../../solution/lib/detect');
-const { recordedInput, runHook, runNsit, newSession } = require('../helpers/run-hook');
+const { recordedInput, runHook, runPrecedent, newSession } = require('../helpers/run-hook');
 const { makeFixture, removeFixture } = require('../helpers/fixture');
 
 const corpus = fs.readFileSync(path.join(__dirname, '..', 'wording', 'corpus.txt'), 'utf8').split('\n')
@@ -56,7 +56,7 @@ function setup(t) {
       tries: (command) => runHook('PreToolUse', input('pre-bash', { tool_input: { command } })),
     };
   };
-  const generated = () => fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('never-say-it-twice') || fs.existsSync(path.join(project, '.claude', 'rules'));
+  const generated = () => fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('precedent') || fs.existsSync(path.join(project, '.claude', 'rules'));
   const mine = () => record.readAll(project).filter((r) => r.said_by !== 'CLAUDE.md');
   return { project, open, generated, mine };
 }
@@ -80,11 +80,11 @@ test('a record Claude never confirmed becomes a rule by itself only when the wor
 
   // Shown once, with both ways out.
   assert.ok(said.includes('"Prefer named exports over default exports."'), said);
-  assert.ok(said.includes(`nsit record --id ${unsure.id}`) && said.includes(`nsit dismiss ${unsure.id}`), said);
+  assert.ok(said.includes(`precedent record --id ${unsure.id}`) && said.includes(`precedent dismiss ${unsure.id}`), said);
   // Never written to CLAUDE.md or the rules files.
   assert.strictEqual(claudeMd(), own);
-  assert.deepStrictEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), ['nsit-src-billing.md']);
-  assert.ok(!fs.readFileSync(path.join(project, '.claude', 'rules', 'nsit-src-billing.md'), 'utf8').includes('named exports'));
+  assert.deepStrictEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), ['precedent-src-billing.md']);
+  assert.ok(!fs.readFileSync(path.join(project, '.claude', 'rules', 'precedent-src-billing.md'), 'utf8').includes('named exports'));
 
   // The session after: not shown again. The one after that: dropped.
   const third = open();
@@ -104,14 +104,14 @@ test('an unconfirmed record can still be kept or dropped by hand', (t) => {
   open().start();
   const [exportsRule, testsRule] = [mine().find((r) => /named exports/.test(r.rule)), mine().find((r) => /Tests go/.test(r.rule))];
   assert.deepStrictEqual([exportsRule.status, testsRule.status], ['unconfirmed', 'unconfirmed']);
-  assert.match(runNsit(project, ['list']).out, /\(unconfirmed\)/);
+  assert.match(runPrecedent(project, ['list']).out, /\(unconfirmed\)/);
 
-  const kept = runNsit(project, ['record', '--id', exportsRule.id, '--rule', 'Prefer named exports over default exports.', '--why', 'Named exports tree-shake better.']);
+  const kept = runPrecedent(project, ['record', '--id', exportsRule.id, '--rule', 'Prefer named exports over default exports.', '--why', 'Named exports tree-shake better.']);
   assert.strictEqual(kept.code, 0, kept.out);
   assert.strictEqual(record.read(project, exportsRule.id).status, 'active');
   assert.ok(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('Prefer named exports over default exports.'));
 
-  assert.match(runNsit(project, ['dismiss', testsRule.id]).out, /dismissed/);
+  assert.match(runPrecedent(project, ['dismiss', testsRule.id]).out, /dismissed/);
   assert.strictEqual(record.read(project, testsRule.id), null);
 });
 

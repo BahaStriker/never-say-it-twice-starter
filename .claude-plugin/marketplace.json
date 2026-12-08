@@ -1,11 +1,11 @@
 {
-  "name": "never-say-it-twice",
+  "name": "precedent",
   "owner": {
     "name": "BahaStriker"
   },
   "plugins": [
     {
-      "name": "never-say-it-twice",
+      "name": "precedent",
       "source": "./solution",
       "description": "A project memory for Claude Code: remembers what was agreed and why, knows when a rule ends or goes stale, applies it only where it belongs, learns from failed commands, keeps CLAUDE.md clean, and blocks a rule from being broken twice."
     }

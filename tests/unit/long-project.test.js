@@ -68,14 +68,14 @@ test('a hundred rules: CLAUDE.md and the summary stay short, the most important 
   // The rest of the twelve are the newest, newest first.
   const dates = written.slice(6).map((line) => line.match(/, (2026-[^\]]+)\]$/)[1]);
   assert.deepStrictEqual(dates, dates.slice().sort().reverse());
-  assert.strictEqual(section[section.length - 2], '58 more rules are kept in `.claude/memory/` and still enforced. `nsit list` shows them all.');
+  assert.strictEqual(section[section.length - 2], '58 more rules are kept in `.claude/memory/` and still enforced. `precedent list` shows them all.');
   assert.ok(md.split('\n').length <= 30, `CLAUDE.md has ${md.split('\n').length} lines`);
 
   // Rules for a folder: one file per folder, not one per rule or per pattern.
   const rulesDir = path.join(project, '.claude', 'rules');
   const files = fs.readdirSync(rulesDir).sort();
-  assert.deepStrictEqual(files, Array.from({ length: 10 }, (_, k) => `nsit-src-m${k}.md`));
-  const m3 = fs.readFileSync(path.join(rulesDir, 'nsit-src-m3.md'), 'utf8');
+  assert.deepStrictEqual(files, Array.from({ length: 10 }, (_, k) => `precedent-src-m${k}.md`));
+  const m3 = fs.readFileSync(path.join(rulesDir, 'precedent-src-m3.md'), 'utf8');
   assert.deepStrictEqual(m3.split('\n').filter((line) => line.startsWith('  - ')), ['  - "src/m3/**"', '  - "src/m3/main.js"']);
   assert.strictEqual(m3.split('\n').filter((line) => line.startsWith('- ')).length, 3);
   assert.ok(m3.includes('- Only `src/m3/main.js`: Handlers in module 3 follow pattern number 23.'), m3);

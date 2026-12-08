@@ -24,7 +24,7 @@ module.exports = function postToolUse(input) {
 
   // A rule Claude has just recorded is one it has read: no reminder needed this session.
   if (isRecorderCommand(command)) {
-    const saved = String((input.tool_response && input.tool_response.stdout) || '').match(/^nsit: saved ([a-z0-9-]+) /);
+    const saved = String((input.tool_response && input.tool_response.stdout) || '').match(/^precedent: saved ([a-z0-9-]+) /);
     if (saved) {
       const session = state.load(input.session_id);
       if (!session.shown.includes(saved[1])) {

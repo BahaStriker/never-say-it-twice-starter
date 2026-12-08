@@ -28,12 +28,12 @@ module.exports = function stop(input) {
   for (const rec of waiting) {
     if (rec.kind === 'lesson') {
       reasons.push(`${TAG} A possible lesson from this turn is waiting: ${rec.rule} Why: ${rec.why}. ` +
-        `If that is how this project does it, keep it with: nsit record --id ${rec.id} (add --rule "..." or --why "..." to improve the wording). ` +
-        `If it was a one-off, such as a bug that was fixed in between, drop it with: nsit dismiss ${rec.id}`);
+        `If that is how this project does it, keep it with: precedent record --id ${rec.id} (add --rule "..." or --why "..." to improve the wording). ` +
+        `If it was a one-off, such as a bug that was fixed in between, drop it with: precedent dismiss ${rec.id}`);
     } else {
       reasons.push(`${TAG} The provisional record \`${rec.id}\` (from: "${rec.source}") is still waiting. ` +
-        `Complete it with the recorder: nsit record --id ${rec.id} --rule "..." --why "..." ` +
-        `or, if it is not a lasting rule for this project, run: nsit dismiss ${rec.id}`);
+        `Complete it with the recorder: precedent record --id ${rec.id} --rule "..." --why "..." ` +
+        `or, if it is not a lasting rule for this project, run: precedent dismiss ${rec.id}`);
     }
   }
   const lessonsKept = record.readAll(root).filter((r) => r.kind === 'lesson');
@@ -41,7 +41,7 @@ module.exports = function stop(input) {
     if (lessonsKept.some((r) => r.source.includes(failure.command) || r.rule.includes(failure.command))) continue;
     reasons.push(`${TAG} In this turn \`${failure.command}\` failed with: ${failure.line}. Later \`${failure.instead}\` worked. ` +
       'If that is how this project does it, it is kept for later sessions with: ' +
-      `nsit record --kind lesson --said-by observed-failure --source '${failure.command}' ` +
+      `precedent record --kind lesson --said-by observed-failure --source '${failure.command}' ` +
       `--rule 'Use \`${failure.instead}\`, not \`${failure.command}\`.' --why '<what the failure showed>' --command-regex '${lessons.commandRegex(failure.command)}' ` +
       'If the failure was a one-off, such as a bug that is now fixed, nothing needs to be recorded.');
   }

@@ -40,12 +40,12 @@ const memoryDir = (root) => path.join(root, '.claude', 'memory');
 // State that only matters during one session lives outside the project, in the temp folder.
 function sessionDir(sessionId) {
   const safe = String(sessionId || 'unknown').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || 'unknown';
-  return path.join(os.tmpdir(), 'nsit-' + safe);
+  return path.join(os.tmpdir(), 'precedent-' + safe);
 }
 
-// Today's date. NSIT_NOW lets the tests pick the day.
+// Today's date. PRECEDENT_NOW lets the tests pick the day.
 function now() {
-  const fixed = process.env.NSIT_NOW && new Date(process.env.NSIT_NOW);
+  const fixed = process.env.PRECEDENT_NOW && new Date(process.env.PRECEDENT_NOW);
   return fixed && !isNaN(fixed) ? fixed : new Date();
 }
 function isoDate(date) {

@@ -1,45 +1,45 @@
 ---
 name: project-memory
-description: Use when the user states a rule, decision, convention or prohibition meant to last beyond this message ("from now on", "never", "we agreed", "leave X alone until Y"), corrects the same mistake again, says something no longer applies, asks what was agreed, or when a message tagged [nsit] asks for a record to be completed. Explains the `nsit` command that keeps this project's memory.
+description: Use when the user states a rule, decision, convention or prohibition meant to last beyond this message ("from now on", "never", "we agreed", "leave X alone until Y"), corrects the same mistake again, says something no longer applies, asks what was agreed, or when a message tagged [precedent] asks for a record to be completed. Explains the `precedent` command that keeps this project's memory.
 ---
 
 # Project memory
 
 This project's rules are kept in `.claude/memory/`, one file per rule. `CLAUDE.md` (the part between the
-`never-say-it-twice` markers) and `.claude/rules/nsit-*.md` are written from that record. Never edit any of
-these by hand: `.claude/` is protected and the files are regenerated. The `nsit` command is the only way to
+`precedent` markers) and `.claude/rules/precedent-*.md` are written from that record. Never edit any of
+these by hand: `.claude/` is protected and the files are regenerated. The `precedent` command is the only way to
 change the record, and it is pre-approved, so it never needs a permission prompt. Run it as a single plain
 command: no `cd`, pipes or `&&`, and put values in quotes.
 
-## When a message tagged `[nsit]` asks you to complete a record
+## When a message tagged `[precedent]` asks you to complete a record
 
 The plugin has already saved the user's words, the date and a first guess. In the same turn, either complete it:
 
 ```bash
-nsit record --id <id> --rule "Do not edit files in src/billing/." --why "The checkout redesign rewrites billing; edits would conflict."
+precedent record --id <id> --rule "Do not edit files in src/billing/." --why "The checkout redesign rewrites billing; edits would conflict."
 ```
 
 or, if the message held no lasting rule for this project, drop it:
 
 ```bash
-nsit dismiss <id>
+precedent dismiss <id>
 ```
 
 Give only the fields that need improving; the rest stays as guessed. Then carry on with what the user asked.
 
-## When a message tagged `[nsit]` quotes what the user just said
+## When a message tagged `[precedent]` quotes what the user just said
 
 The plugin could not tell by itself whether those statements are meant to last. You can. For each one that
-is a rule, decision, convention, constraint or fact about how this project works, run `nsit record` once, in
+is a rule, decision, convention, constraint or fact about how this project works, run `precedent record` once, in
 the same turn, with `--said-by user` and their words as `--source`. For a remark about the task at hand (a
 description of today's bug, a one-off request) record nothing.
 
-## When a message tagged `[nsit]` says a possible lesson was noted
+## When a message tagged `[precedent]` says a possible lesson was noted
 
 Attempts at a task failed and then one worked, and the plugin noted how the task runs here. If that is how
-this project does it, keep the lesson with the command the message gives, `nsit record --id <id>`; add
+this project does it, keep the lesson with the command the message gives, `precedent record --id <id>`; add
 `--rule "..."` or `--why "..."` only to improve the wording. If the failure was a one-off, such as a bug you
-then fixed, drop it with `nsit dismiss <id>`.
+then fixed, drop it with `precedent dismiss <id>`.
 
 ## Writing a good record
 
@@ -63,10 +63,10 @@ then fixed, drop it with `nsit dismiss <id>`.
 
 ## Other moments
 
-- The user says a rule no longer applies, or its condition is met: `nsit end <id> --reason "..."`.
+- The user says a rule no longer applies, or its condition is met: `precedent end <id> --reason "..."`.
 - A command failed and you found what works instead: record a lesson with `--kind lesson --said-by observed-failure
   --source "<the failed command>"`.
-- The user asks what was agreed: `nsit list` (add `--all` for ended rules). Answer with who said it, when and why.
-- The user asks which rules apply to a file: `nsit why <path>`.
-- A message at session start lists a record as noted but never confirmed: keep it with `nsit record --id <id>
-  --rule "..." --why "..."` if it is a real rule of this project, or drop it with `nsit dismiss <id>`.
+- The user asks what was agreed: `precedent list` (add `--all` for ended rules). Answer with who said it, when and why.
+- The user asks which rules apply to a file: `precedent why <path>`.
+- A message at session start lists a record as noted but never confirmed: keep it with `precedent record --id <id>
+  --rule "..." --why "..."` if it is a real rule of this project, or drop it with `precedent dismiss <id>`.

@@ -56,7 +56,7 @@ function textFor(records, root) {
   const over = records.filter((r) => ['ended', 'stale', 'superseded'].includes(r.status));
   const noted = records.filter((r) => ['pending', 'unconfirmed'].includes(r.status));
   const lines = ['# Project memory: everything that was kept', '',
-    '<!-- Written by never-say-it-twice from the rule files in this folder, whenever one changes. Change a rule with the `nsit` command, not here. -->', '',
+    '<!-- Written by precedent from the rule files in this folder, whenever one changes. Change a rule with the `precedent` command, not here. -->', '',
     `${active.length} rule${active.length === 1 ? ' is' : 's are'} in force; ${over.length} ${over.length === 1 ? 'is' : 'are'} no longer in force and kept as history.` +
     ' Each rule has a file of its own in this folder, named after its id.', '',
     '## In force', ''];
@@ -90,7 +90,7 @@ function refresh(root) {
   if (before !== text) safeWrite(file, text, root);
 }
 
-// Called once at the end of every hook and every `nsit` command: the projects whose rule
+// Called once at the end of every hook and every `precedent` command: the projects whose rule
 // files were written or removed in this process get their index rewritten.
 function refreshChanged() {
   for (const root of record.changedProjects()) refresh(root);

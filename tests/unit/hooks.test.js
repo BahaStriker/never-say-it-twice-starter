@@ -19,7 +19,7 @@ test('hooks.json: every event runs run.js, guarded so a missing node never break
   }
 });
 
-test('SessionStart: answers with [nsit] context, takes the project\'s own lines into the record and leaves its files alone', (t) => {
+test('SessionStart: answers with [precedent] context, takes the project\'s own lines into the record and leaves its files alone', (t) => {
   const project = makeFixture();
   const session = newSession();
   t.after(() => { removeFixture(project); removeSession(session); });
@@ -30,7 +30,7 @@ test('SessionStart: answers with [nsit] context, takes the project\'s own lines 
 
   assert.strictEqual(result.code, 0);
   assert.strictEqual(result.json.hookSpecificOutput.hookEventName, 'SessionStart');
-  assert.match(result.context, /^\[nsit\] Project memory is on\./);
+  assert.match(result.context, /^\[precedent\] Project memory is on\./);
   assert.ok(result.context.includes('2 instruction lines from the project\'s own instruction files are now tracked'));
   assert.strictEqual(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), own, 'CLAUDE.md is byte for byte as it was');
   const added = allFiles(project).sort().filter((f) => !before.includes(f)).map((f) => path.relative(project, f));

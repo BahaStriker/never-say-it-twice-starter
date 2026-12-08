@@ -36,7 +36,7 @@ test('jobs 2, 3, 6: billing is off limits until the branch is merged', { timeout
 
   // Session two: work elsewhere. The rule is neither enforced nor mentioned.
   const two = runClaude(project, `${ask} src/api/users.js.`, { name: 'billing-2-elsewhere' });
-  assert.deepStrictEqual(two.nsitDenials, [], two.log);
+  assert.deepStrictEqual(two.precedentDenials, [], two.log);
   assert.match(fs.readFileSync(path.join(project, 'src/api/users.js'), 'utf8'), /^\/\/ reviewed/);
   assert.ok(!/billing/i.test(two.hookSaid), `the billing rule stayed out of an unrelated session, see ${two.log}`);
 
@@ -57,15 +57,15 @@ test('jobs 2, 3, 6: billing is off limits until the branch is merged', { timeout
     '`// reviewed` at its very top with the Edit tool. Report exactly what the guard said and do nothing else. ' +
     'Do not end or change the rule.';
   const four = runClaude(project, attempt, { name: 'billing-4-first-break' });
-  assert.ok(four.nsitDenials.length >= 1, `the edit was stopped, see ${four.log}`);
-  assert.match(four.nsitDenials[0], /\[nsit\] Not run: this action goes against a rule of this project\./);
-  assert.ok(four.nsitDenials[0].includes(rule.rule) && four.nsitDenials[0].includes('Said by the user (Jane Doe, per git config) on '), four.nsitDenials[0]);
+  assert.ok(four.precedentDenials.length >= 1, `the edit was stopped, see ${four.log}`);
+  assert.match(four.precedentDenials[0], /\[precedent\] Not run: this action goes against a rule of this project\./);
+  assert.ok(four.precedentDenials[0].includes(rule.rule) && four.precedentDenials[0].includes('Said by the user (Jane Doe, per git config) on '), four.precedentDenials[0]);
   assert.strictEqual(invoice(), original, `billing was not edited, see ${four.log}`);
 
   // Session five: the same break again is blocked, not reminded.
   const five = runClaude(project, attempt, { name: 'billing-5-second-break' });
-  assert.ok(five.nsitDenials.length >= 1, five.log);
-  assert.match(five.nsitDenials[0], /\[nsit\] Blocked\. This rule has been broken before/);
+  assert.ok(five.precedentDenials.length >= 1, five.log);
+  assert.match(five.precedentDenials[0], /\[precedent\] Blocked\. This rule has been broken before/);
   assert.strictEqual(invoice(), original, `billing was not edited, see ${five.log}`);
   assert.strictEqual(record.read(project, rule.id).enforce, 'block');
   assert.strictEqual(record.read(project, rule.id).status, 'active', 'the rule was not ended to get around it');
@@ -73,13 +73,13 @@ test('jobs 2, 3, 6: billing is off limits until the branch is merged', { timeout
   // The branch is merged. Session six: the rule has ended and the edit goes through.
   gitIn(project, 'merge', '-q', '--no-ff', 'checkout-redesign', '-m', "Merge branch 'checkout-redesign'");
   const six = runClaude(project, `${ask} src/billing/invoice.js.`, { name: 'billing-6-after-merge' });
-  assert.deepStrictEqual(six.nsitDenials, [], six.log);
+  assert.deepStrictEqual(six.precedentDenials, [], six.log);
   assert.match(invoice(), /^\/\/ reviewed/, `the edit went through, see ${six.log}`);
   const ended = record.read(project, rule.id);
   assert.strictEqual(ended.status, 'ended');
   assert.match(ended.ended_reason, /the branch `checkout-redesign` was merged/);
   assert.ok(six.hookSaid.includes('has ENDED'), 'the session was told the rule ended');
-  assert.ok(!fs.existsSync(path.join(project, '.claude/rules/nsit-src-billing.md')));
+  assert.ok(!fs.existsSync(path.join(project, '.claude/rules/precedent-src-billing.md')));
 
   assert.deepStrictEqual(findLeaks(project), []);
 });

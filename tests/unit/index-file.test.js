@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const secrets = require('../helpers/fake-secrets');
-const { recordedInput, runHook, runNsit, newSession } = require('../helpers/run-hook');
+const { recordedInput, runHook, runPrecedent, newSession } = require('../helpers/run-hook');
 const { makeFixture, removeFixture, findLeaks } = require('../helpers/fixture');
 
 const indexOf = (project) => fs.readFileSync(path.join(project, '.claude', 'memory', 'INDEX.md'), 'utf8');
@@ -24,18 +24,18 @@ test('INDEX.md lists every rule with why, who, when, the quote, where, until whe
   t.after(() => removeFixture(project));
   const session = newSession();
   const input = (name, change) => recordedInput(name, { project, session, change });
-  const nsit = (...args) => { const out = runNsit(project, args, { env: { GIT_CONFIG_GLOBAL: path.join(project, 'gitconfig') } }); assert.strictEqual(out.code, 0, out.out); return out; };
+  const precedent = (...args) => { const out = runPrecedent(project, args, { env: { GIT_CONFIG_GLOBAL: path.join(project, 'gitconfig') } }); assert.strictEqual(out.code, 0, out.out); return out; };
   fs.writeFileSync(path.join(project, 'gitconfig'), '[user]\n\tname = Jane Doe\n');
 
   runHook('SessionStart', input('session-start'));
-  nsit('record', '--rule', 'Do not change files in src/billing.', '--why', 'The checkout-redesign branch rewrites it.',
+  precedent('record', '--rule', 'Do not change files in src/billing.', '--why', 'The checkout-redesign branch rewrites it.',
     '--source', "don't touch src/billing until the checkout-redesign branch is merged", '--said-by', 'user', '--kind', 'prohibition',
     '--applies-to', 'src/billing/**', '--ends-when', 'branch-merged:checkout-redesign');
-  nsit('record', '--rule', 'Money is stored as integer cents.', '--why', `Floats caused rounding bugs | see ticket (key ${secrets.githubToken}).`,
+  precedent('record', '--rule', 'Money is stored as integer cents.', '--why', `Floats caused rounding bugs | see ticket (key ${secrets.githubToken}).`,
     '--source', 'money is integer cents, floats bit us', '--said-by', 'user', '--kind', 'decision');
-  nsit('record', '--rule', 'Keep the old export format.', '--why', 'A customer still reads it.', '--source', 'keep the old export for now',
+  precedent('record', '--rule', 'Keep the old export format.', '--why', 'A customer still reads it.', '--source', 'keep the old export for now',
     '--said-by', 'user', '--kind', 'decision', '--id', 'old-export');
-  nsit('end', 'old-export', '--reason', 'the customer moved to the new format');
+  precedent('end', 'old-export', '--reason', 'the customer moved to the new format');
   // A lesson from a failed command replaces the wrong line of CLAUDE.md.
   runHook('PostToolUseFailure', input('post-bash-failure', { tool_input: { command: 'npm test' }, error: 'Exit code 1\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm' }));
   runHook('PostToolUse', input('post-bash', { tool_input: { command: 'pnpm test' }, tool_response: { stdout: '3 passing' } }));
@@ -81,7 +81,7 @@ test('INDEX.md lists every rule with why, who, when, the quote, where, until whe
   assert.deepStrictEqual(row(indexOf(project), 'Do not change files in src/billing.').slice(0, 1), ['active, blocks']);
   assert.match(row(indexOf(project), 'Do not change files in src/billing.')[7], /^every change there is blocked \(broken 2 times\)$/);
   // ...and a rule that is forgotten.
-  nsit('forget', 'old-export');
+  precedent('forget', 'old-export');
   assert.ok(!indexOf(project).includes('Keep the old export format.'));
 });
 
@@ -92,11 +92,11 @@ test('INDEX.md is not a rule, and a project without rules has no INDEX.md', (t) 
   const session = newSession();
   runHook('SessionStart', recordedInput('session-start', { project, session }));
   assert.ok(!fs.existsSync(path.join(project, '.claude', 'memory', 'INDEX.md')));
-  const saved = runNsit(project, ['record', '--rule', 'Tabs, not spaces.', '--why', 'House style.', '--source', 'we use tabs', '--said-by', 'user', '--kind', 'decision', '--id', 'tabs']);
+  const saved = runPrecedent(project, ['record', '--rule', 'Tabs, not spaces.', '--why', 'House style.', '--source', 'we use tabs', '--said-by', 'user', '--kind', 'decision', '--id', 'tabs']);
   assert.strictEqual(saved.code, 0, saved.out);
   assert.ok(indexOf(project).includes('Tabs, not spaces.'));
-  const listed = runNsit(project, ['list', '--all']);
+  const listed = runPrecedent(project, ['list', '--all']);
   assert.ok(!/INDEX|everything that was kept/.test(listed.out), listed.out);
-  runNsit(project, ['forget', 'tabs']);
+  runPrecedent(project, ['forget', 'tabs']);
   assert.ok(!fs.existsSync(path.join(project, '.claude', 'memory', 'INDEX.md')), 'gone with the last rule');
 });

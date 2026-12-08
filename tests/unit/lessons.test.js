@@ -8,7 +8,7 @@ const path = require('path');
 
 const record = require('../../solution/lib/record');
 const lessons = require('../../solution/lib/lessons');
-const { recordedInput, runHook, runNsit, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
+const { recordedInput, runHook, runPrecedent, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
 const { isRecorderCommand } = require('../../solution/lib/allow');
 const { makeFixture, removeFixture, allFiles, findLeaks } = require('../helpers/fixture');
 const secrets = require('../helpers/fake-secrets');
@@ -69,13 +69,13 @@ test('job 4: a failure is noted in the session only; the fix that follows become
   const before = allFiles(project).sort();
 
   const failed = s.fails('npm test');
-  assert.match(failed.context, /^\[nsit\] `npm test` failed with: ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm\. Run: pnpm test\./);
+  assert.match(failed.context, /^\[precedent\] `npm test` failed with: ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm\. Run: pnpm test\./);
   assert.deepStrictEqual(allFiles(project).sort(), before, 'a failure alone writes nothing into the project');
   assert.strictEqual(s.fails('npm test').stdout, '', 'the same failure is not announced twice');
 
   assert.strictEqual(s.works('git status').stdout, '', 'an unrelated command is not a fix');
   const fixed = s.works('pnpm test');
-  assert.match(fixed.context, /^\[nsit\] Lesson kept for later sessions, from the failure and the fix just seen:/);
+  assert.match(fixed.context, /^\[precedent\] Lesson kept for later sessions, from the failure and the fix just seen:/);
 
   const [lesson, ...rest] = record.readAll(project);
   assert.deepStrictEqual(rest, []);
@@ -99,10 +99,10 @@ test('job 4: the next session is stopped before it makes the same mistake, and b
   const next = open();
   assert.strictEqual(next.tries('pnpm test').stdout, '');
   const reminder = denied(next.tries('npm test'));
-  assert.match(reminder, /^\[nsit\] Not run: this action goes against a rule of this project\./);
+  assert.match(reminder, /^\[precedent\] Not run: this action goes against a rule of this project\./);
   assert.ok(reminder.includes('Use `pnpm test`, not `npm test`.') && reminder.includes('The project uses pnpm.'));
   assert.ok(reminder.includes('Said by a failed command on '), 'says where the lesson came from');
-  assert.match(denied(next.tries('npm test -- --watch')), /^\[nsit\] Blocked\./);
+  assert.match(denied(next.tries('npm test -- --watch')), /^\[precedent\] Blocked\./);
   assert.strictEqual(record.readAll(project)[0].enforce, 'block');
 });
 
@@ -128,7 +128,7 @@ test('secrets in a failing command, in its output and in the environment are not
   const command = `API_KEY=${secrets.anthropicKey} npm run deploy -- --token ${secrets.githubToken} --db ${secrets.url()}`;
   const error = `Exit code 1\nError: request to ${secrets.url()} failed, token ${secrets.envSecret} rejected (${secrets.exportedSecret})\n${secrets.pem()}\nAuthorization: ${secrets.bearer}`;
   const failed = s.fails(command, error, env);
-  assert.match(failed.context, /^\[nsit\] /);
+  assert.match(failed.context, /^\[precedent\] /);
   const fixed = runHook('PostToolUse', recordedInput('post-bash', { project, session: s.session,
     change: { tool_input: { command: command.replace('npm run deploy', 'pnpm run deploy') } } }), { env });
 
@@ -148,13 +148,13 @@ test('job 4: a failure hidden behind a pipe is still a failure, and its fix stil
     change: { tool_input: { command }, tool_response: { stdout, stderr: '' } } }));
 
   const failed = piped('npm test 2>&1 | tail -30', '> test\n> node scripts/only-pnpm.js && node --test test/invoice.test.js\n\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm. Run: pnpm test');
-  assert.match(failed.context, /^\[nsit\] `npm test` failed with: ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm\. Run: pnpm test\./);
+  assert.match(failed.context, /^\[precedent\] `npm test` failed with: ERR_WRONG_PACKAGE_MANAGER: this project uses pnpm\. Run: pnpm test\./);
   assert.deepStrictEqual(record.readAll(project), []);
 
   assert.match(piped('pnpm test 2>&1 | tail -30', 'ERR_PNPM_NO_SCRIPT Missing script: test').context, /`pnpm test` failed with/, 'a second quiet failure is noted, not paired');
   assert.deepStrictEqual(record.readAll(project), []);
   const fixed = piped('pnpm test 2>&1 | tail -30', '# tests 1\n# pass 1\n# fail 0');
-  assert.match(fixed.context, /^\[nsit\] Lesson kept/);
+  assert.match(fixed.context, /^\[precedent\] Lesson kept/);
   assert.strictEqual(record.readAll(project)[0].rule, 'Use `pnpm test`, not `npm test`.');
 
   // Output that merely mentions an error word, from a command that hides nothing, is not a failure.
@@ -171,18 +171,18 @@ test('job 4: when the fix is a different command for the same task, the lesson i
   s.fails('npm test', 'Exit code 1\nERR_NEEDS_STAGING: the full suite needs the staging database. Run the unit tests with: npm run test:unit');
   assert.strictEqual(s.works('git status').stdout, '');
   const noted = s.works('npm run test:unit');
-  assert.match(noted.context, /^\[nsit\] Noted from this turn, as a possible lesson for later sessions:/);
+  assert.match(noted.context, /^\[precedent\] Noted from this turn, as a possible lesson for later sessions:/);
   const [lesson] = record.readAll(project).filter((r) => r.kind === 'lesson');
   assert.deepStrictEqual([lesson.status, lesson.rule, lesson.source], ['pending', 'Run the tests with `npm run test:unit`.', 'npm test']);
   assert.ok(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('Run tests with `npm test`'), 'nothing is rewritten before it is kept');
 
   const asked = stop();
-  assert.match(asked.json.reason, /^\[nsit\] A possible lesson from this turn is waiting: Run the tests with `npm run test:unit`\./);
-  assert.ok(isRecorderCommand(`nsit record --id ${lesson.id}`));
+  assert.match(asked.json.reason, /^\[precedent\] A possible lesson from this turn is waiting: Run the tests with `npm run test:unit`\./);
+  assert.ok(isRecorderCommand(`precedent record --id ${lesson.id}`));
   assert.strictEqual(stop().stdout, '', 'asked once, and not a second time in other words');
 
   // Kept, it replaces the line in CLAUDE.md that still said to run npm test.
-  const saved = runNsit(project, ['record', '--id', lesson.id]);
+  const saved = runPrecedent(project, ['record', '--id', lesson.id]);
   assert.strictEqual(saved.code, 0, saved.out);
   const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
   assert.ok(md.includes('- Run the tests with `npm run test:unit`.') && !md.includes('Run tests with `npm test`'), md);
@@ -194,7 +194,7 @@ test('job 4: when the fix is a different command for the same task, the lesson i
 test('job 4: a lesson Claude words in its own way still replaces the line that named the failed command', (t) => {
   const { project, open } = setup(t);
   runHook('SessionStart', recordedInput('session-start', { project, session: newSession() }));
-  const saved = runNsit(project, ['record', '--kind', 'lesson', '--said-by', 'observed-failure', '--source', 'npm test',
+  const saved = runPrecedent(project, ['record', '--kind', 'lesson', '--said-by', 'observed-failure', '--source', 'npm test',
     '--rule', 'Run the unit tests with `npm run test:unit`.', '--why', '`npm test` needs the staging database and fails locally.']);
   assert.strictEqual(saved.code, 0, saved.out);
   const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');

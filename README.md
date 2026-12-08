@@ -1,4 +1,4 @@
-# never-say-it-twice: a project memory for Claude Code
+# precedent: a project memory for Claude Code
 
 A Claude Code plugin that learns a project while you work, notices when something stops
 being true, and brings back the right thing at the moment it matters.
@@ -27,7 +27,7 @@ with the command ready, and never leaves it to Claude to think of it.
 ## Install
 
 ```text
-/plugin install never-say-it-twice --marketplace BahaStriker/never-say-it-twice-starter
+/plugin install precedent --marketplace BahaStriker/never-say-it-twice-starter
 ```
 
 To try it on a project without installing, from a clone of this repo:
@@ -49,7 +49,7 @@ reads by itself, and hooks enforce it.
 |---|---|
 | SessionStart | Takes the instruction lines of your `CLAUDE.md`, and of the files it imports with `@`, into the record. Checks every rule's end condition and the code it refers to. Rewrites the generated files. Tells Claude which rules are in force and which ones no longer are, even if `CLAUDE.md` still shows them. |
 | UserPromptSubmit | Writes a provisional record when the prompt holds a lasting instruction. Shows Claude any other statement that might be meant to last, with the command that keeps it. Brings up rules for the folder or task the prompt is about. Turns a correction ("I told you...") into a block. |
-| PreToolUse | Stops an edit or a command that goes against a rule. Shows a rule once before the first change in its folder. Never acts on a rule that has ended. Approves the plugin's own `nsit` command. |
+| PreToolUse | Stops an edit or a command that goes against a rule. Shows a rule once before the first change in its folder. Never acts on a rule that has ended. Approves the plugin's own `precedent` command. |
 | PostToolUse, PostToolUseFailure | Notes a failed command, from its exit code or from its output, and the attempts at the same task around it. Re-checks the rules after `git merge`, `git mv`, `rm` and the like. |
 | Stop | Asks once for a provisional record, or a lesson noted in this turn, to be kept or dropped. |
 
@@ -61,7 +61,7 @@ Facts about Claude Code that shaped this (all checked, see `solution/NOTES.md`):
   session. So what the hook says at start-up is what counts for that session; the files
   it rewrites are for the next one.
 - `.claude/` is protected: Claude's own Write and Edit are refused there. Only the hooks
-  and the `nsit` command write the record.
+  and the `precedent` command write the record.
 
 ## What it writes, and where
 
@@ -70,10 +70,10 @@ Everything it keeps is in your project, in plain Markdown.
 | Where | What | When |
 |---|---|---|
 | `.claude/memory/<id>.md` | The record: one file per rule. Front matter for code, a few lines below it for people. Ended, stale, replaced and unconfirmed rules stay here with the reason. | When a rule is noted, completed, broken, ended or replaced |
-| `CLAUDE.md`, between `<!-- never-say-it-twice:start -->` and `<!-- never-say-it-twice:end -->` | One line per active rule for the whole project: the rule, the reason, who said it and when. Always rebuilt from the record. | When such a rule changes |
+| `CLAUDE.md`, between `<!-- precedent:start -->` and `<!-- precedent:end -->` | One line per active rule for the whole project: the rule, the reason, who said it and when. Always rebuilt from the record. | When such a rule changes |
 | Your own lines, in `CLAUDE.md`, in a file it imports with `@` (an `AGENTS.md`, say) or in your own `.claude/rules` files | A line is rewritten where it stands when a newer rule replaces it, when a newer rule corrects the command it names, or when git says the code it names was renamed. The same line twice under one heading is kept once. All other lines are written back byte for byte. | Only in those cases |
-| `.claude/rules/nsit-<folder>.md` | Rules for a folder, with `paths:` front matter. Always rebuilt from the record. | When such a rule changes |
-| The system temp folder, `nsit-<session id>/state.json` | What matters during one session only: which rules were already shown, the first error line of a recent failed command. Never in the project. | During a session |
+| `.claude/rules/precedent-<folder>.md` | Rules for a folder, with `paths:` front matter. Always rebuilt from the record. | When such a rule changes |
+| The system temp folder, `precedent-<session id>/state.json` | What matters during one session only: which rules were already shown, the first error line of a recent failed command. Never in the project. | During a session |
 
 It writes nothing into the plugin's own folder, and nothing anywhere else.
 
@@ -112,7 +112,7 @@ broken_count: 0
 - Status: active
 ```
 
-and the line generated from it, here in `.claude/rules/nsit-src-billing.md`:
+and the line generated from it, here in `.claude/rules/precedent-src-billing.md`:
 
 ```markdown
 - Do not edit files in src/billing/. Why: that branch rewrites it. Until the branch `checkout-redesign` is merged. [user (Jane Doe, per git config), 2026-12-07T21:40Z]
@@ -139,44 +139,44 @@ written to `CLAUDE.md` or the rules files, never enforced, shown once at the nex
 start with the two commands that keep or drop it, and deleted after two sessions without
 an answer.
 
-## The `nsit` command
+## The `precedent` command
 
-`nsit` is the only thing besides the hooks that changes the record. Claude runs it; you can
+`precedent` is the only thing besides the hooks that changes the record. Claude runs it; you can
 too. The plugin approves it by itself, and only when the command is exactly one plain call
 of it, so recording never waits on a permission prompt.
 
 ```text
-nsit record --rule "..." --why "..." --source "..."   add a rule, or complete one with --id
-nsit end <id> --reason "..."                          a rule no longer applies
-nsit dismiss <id>                                     drop a provisional or unconfirmed record
-nsit forget <id>                                      delete a record
-nsit list [--all]                                     show the record
-nsit why <path>                                       the rules that apply to a file
+precedent record --rule "..." --why "..." --source "..."   add a rule, or complete one with --id
+precedent end <id> --reason "..."                          a rule no longer applies
+precedent dismiss <id>                                     drop a provisional or unconfirmed record
+precedent forget <id>                                      delete a record
+precedent list [--all]                                     show the record
+precedent why <path>                                       the rules that apply to a file
 ```
 
-`nsit record` checks what it is given. It refuses a rule without a reason or a source, a
+`precedent record` checks what it is given. It refuses a rule without a reason or a source, a
 rule for the whole project when the quote names a folder that exists, and a prohibition
 that no tool call could be recognised by. It says what a saved rule will do: every change
 in its folder stopped, shown once before the first change, or a matching command stopped.
-`nsit help` lists every option.
+`precedent help` lists every option.
 
 ## Extensions
 
 - **A lesson becomes a check.** A lesson about a command is also a deny pattern, without
   anyone writing one: after `npm test` failed and `pnpm test` worked, `npm test` is stopped
   in later sessions with the lesson as the reason, and blocked if tried again.
-- **`nsit why <path>`** lists the rules that apply to a file, each with its reason, who said
+- **`precedent why <path>`** lists the rules that apply to a file, each with its reason, who said
   it, when, the quote, and what it does there:
 
   ```text
-  nsit: 1 rule applies to src/billing/invoice.js.
+  precedent: 1 rule applies to src/billing/invoice.js.
     - Do not edit files in src/billing/. Why: that branch rewrites it. Said by the user (Jane Doe, per git config) on 2026-12-07T21:40Z: "Oh, and don't touch src/billing until the checkout-redesign branch is merged, because that branch rewrites it". Applies to `src/billing/**`. Ends when the branch `checkout-redesign` is merged. (id: dont-touch-src-billing-until-checkout)
       -> every change there is stopped
   ```
 
 - **Rules that never come up are pointed out.** Each session start counts, for every rule a
   tool call or a prompt could bring up, one more session in which it did not. After 20
-  (`NSIT_RETIRE_AFTER`), the session summary names the rule with the command that retires
+  (`PRECEDENT_RETIRE_AFTER`), the session summary names the rule with the command that retires
   it. Nothing is retired without a person.
 
 ## Secrets
@@ -292,10 +292,10 @@ uses a network module.
 - **A prohibition for a folder stops every change there only when it bans changing that
   folder** ("never edit X", "leave X alone", "X is off limits"). A prohibition about
   something else that lives there ("never add a dependency to X") is shown once before the
-  first change, and Claude decides. `nsit record` says which of the two a saved rule is.
+  first change, and Claude decides. `precedent record` says which of the two a saved rule is.
 - **Only plain bans are enforced without review.** A line the plugin read by pattern alone
   stops a tool call only if it plainly bans changing a named path or running a quoted
-  command. Anything else is a reminder until it is recorded with `nsit`.
+  command. Anything else is a reminder until it is recorded with `precedent`.
 - **A convention for a folder can be reminded but not blocked**: the plugin cannot tell a
   compliant edit from a non-compliant one unless the rule has a command or content pattern.
 - **An end condition in words** ("until the client signs off") is not checked by code,
@@ -320,8 +320,8 @@ uses a network module.
 solution/                the plugin
   hooks/                 hooks.json, and run.js: the one entry point for every hook
   lib/                   the record, the scrubber, the checks; lib/events/ has one file per hook
-  bin/nsit               the recorder command
-  skills/                tells Claude when and how to use nsit
+  bin/precedent               the recorder command
+  skills/                tells Claude when and how to use precedent
   NOTES.md               platform facts I verified, and what they changed in the design
 tests/                   tests/run (fast), tests/slow (real sessions), tests/wording and
                          tests/phrasing (how prompts are read), tests/make-demo-project

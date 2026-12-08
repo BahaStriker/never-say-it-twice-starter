@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const record = require('../../solution/lib/record');
-const { recordedInput, runHook, runNsit, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
+const { recordedInput, runHook, runPrecedent, newSession, sessionStateDir, removeSession } = require('../helpers/run-hook');
 const { makeFixture, removeFixture, allFiles, findLeaks } = require('../helpers/fixture');
 const secrets = require('../helpers/fake-secrets');
 
@@ -48,12 +48,12 @@ test('a decision in a prompt: the hook itself writes the record, with who, when,
   assert.deepStrictEqual(rec.applies_to, ['src/billing/**']);
   assert.match(rec.ends_when[0], /^date:\d{4}-\d{2}-\d{2}$/);
 
-  assert.match(result.context, /^\[nsit\] /);
-  assert.ok(result.context.includes(`nsit record --id ${rec.id} `), 'says how to complete it');
-  assert.ok(result.context.includes(`nsit dismiss ${rec.id}`), 'says how to drop it');
+  assert.match(result.context, /^\[precedent\] /);
+  assert.ok(result.context.includes(`precedent record --id ${rec.id} `), 'says how to complete it');
+  assert.ok(result.context.includes(`precedent dismiss ${rec.id}`), 'says how to drop it');
   // Nothing is generated from a record that is still provisional.
   assert.ok(!fs.existsSync(path.join(project, '.claude', 'rules')));
-  assert.ok(!fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('never-say-it-twice'));
+  assert.ok(!fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8').includes('precedent'));
 });
 
 test('Stop asks once for a provisional record, and not at all once it is completed or dismissed', (t) => {
@@ -63,15 +63,15 @@ test('Stop asks once for a provisional record, and not at all once it is complet
 
   const first = runHook('Stop', input('stop'));
   assert.strictEqual(first.json.decision, 'block');
-  assert.match(first.json.reason, /^\[nsit\] /);
-  assert.ok(first.json.reason.includes(`nsit record --id ${id}`) && first.json.reason.includes(`nsit dismiss ${id}`));
+  assert.match(first.json.reason, /^\[precedent\] /);
+  assert.ok(first.json.reason.includes(`precedent record --id ${id}`) && first.json.reason.includes(`precedent dismiss ${id}`));
   assert.strictEqual(runHook('Stop', input('stop')).stdout, '', 'never twice for one prompt');
 
   // A new prompt, completed in time: no block.
-  runNsit(project, ['dismiss', id]);
+  runPrecedent(project, ['dismiss', id]);
   prompt(DECISION);
   const again = record.readAll(project)[0].id;
-  const done = runNsit(project, ['record', '--id', again, '--rule', 'Do not edit files in src/billing/.', '--why', 'Finance is auditing billing.']);
+  const done = runPrecedent(project, ['record', '--id', again, '--rule', 'Do not edit files in src/billing/.', '--why', 'Finance is auditing billing.']);
   assert.strictEqual(done.code, 0, done.out);
   assert.strictEqual(runHook('Stop', input('stop')).stdout, '');
 
@@ -91,10 +91,10 @@ test('the same sentence again does not make a second record', (t) => {
 test('PreToolUse approves the recorder and nothing else', (t) => {
   const { input } = setup(t);
   const bash = (command) => runHook('PreToolUse', input('pre-bash', { tool_input: { command } }));
-  const allowed = bash('nsit record --id x --rule "Do not edit src/billing." --why "It is frozen."');
+  const allowed = bash('precedent record --id x --rule "Do not edit src/billing." --why "It is frozen."');
   assert.strictEqual(allowed.json.hookSpecificOutput.permissionDecision, 'allow');
   assert.strictEqual(bash('echo hi').stdout, '');
-  assert.strictEqual(bash('nsit list && cat .env').stdout, '');
+  assert.strictEqual(bash('precedent list && cat .env').stdout, '');
   assert.strictEqual(runHook('PreToolUse', input('pre-write')).stdout, '');
 });
 
@@ -103,7 +103,7 @@ test('the next session: the record is kept, written out, and told to Claude with
   // Session one: a project-wide decision that Claude completed, and one that was left provisional.
   prompt("From now on we use pnpm, not npm, because the lockfile is pnpm's.");
   const pnpm = record.readAll(project)[0].id;
-  runNsit(project, ['record', '--id', pnpm, '--rule', 'Use pnpm, not npm.']);
+  runPrecedent(project, ['record', '--id', pnpm, '--rule', 'Use pnpm, not npm.']);
   prompt(DECISION);
 
   // Session two.
@@ -111,7 +111,7 @@ test('the next session: the record is kept, written out, and told to Claude with
   t.after(() => removeSession(second));
   const start = runHook('SessionStart', recordedInput('session-start', { project, session: second }));
   const said = start.context;
-  assert.match(said, /^\[nsit\] Project memory\./);
+  assert.match(said, /^\[precedent\] Project memory\./);
   assert.ok(said.includes('- Use pnpm, not npm. Why: the lockfile is pnpm\'s. Said by the user on '), said);
   assert.ok(said.includes('"From now on we use pnpm, not npm, because the lockfile is pnpm\'s"'), 'the quote');
   assert.ok(said.includes('Applies to the whole project.'));
@@ -135,7 +135,7 @@ test('the next session: the record is kept, written out, and told to Claude with
   assert.ok(!md.includes('`npm test`'), 'the outdated line is gone');
   assert.ok(md.includes('- API handlers live in `src/api/`.'), 'the other lines are untouched');
   assert.ok(!md.includes('billing'));
-  assert.ok(fs.readFileSync(path.join(project, '.claude', 'rules', 'nsit-src-billing.md'), 'utf8').includes("Don't touch billing until Friday"));
+  assert.ok(fs.readFileSync(path.join(project, '.claude', 'rules', 'precedent-src-billing.md'), 'utf8').includes("Don't touch billing until Friday"));
 
   // After a compaction the turn may still be running: a provisional record is left alone.
   const third = newSession();
@@ -169,21 +169,21 @@ test('a statement the patterns are unsure about is shown to Claude with the comm
   const { project, session, input, prompt } = setup(t);
   const before = allFiles(project).sort();
   const result = prompt('Add a health endpoint. Money is stored as integer cents, floats caused rounding bugs last year.');
-  assert.match(result.context, /^\[nsit\] Said in this message: "Money is stored as integer cents, floats caused rounding bugs last year\."/);
-  assert.ok(result.context.includes('nsit record --rule') && result.context.includes('--said-by user'));
+  assert.match(result.context, /^\[precedent\] Said in this message: "Money is stored as integer cents, floats caused rounding bugs last year\."/);
+  assert.ok(result.context.includes('precedent record --rule') && result.context.includes('--said-by user'));
   assert.deepStrictEqual(allFiles(project).sort(), before, 'no record, no generated file');
   assert.strictEqual(runHook('Stop', input('stop')).stdout, '', 'and nothing is asked at the end of the turn');
   assert.deepStrictEqual(stateFiles(session), []);
 
   // Once it is in the record, saying it again is not announced again.
-  const kept = runNsit(project, ['record', '--rule', 'Store money as integer cents.', '--why', 'Floats caused rounding bugs.',
+  const kept = runPrecedent(project, ['record', '--rule', 'Store money as integer cents.', '--why', 'Floats caused rounding bugs.',
     '--source', 'Money is stored as integer cents, floats caused rounding bugs last year.', '--said-by', 'user', '--kind', 'decision']);
   assert.strictEqual(kept.code, 0, kept.out);
   // (Claude runs the recorder through Bash, so the session knows it has read the rule.)
-  runHook('PostToolUse', input('post-bash', { tool_input: { command: 'nsit record --rule "Store money as integer cents."' }, tool_response: { stdout: kept.out } }));
+  runHook('PostToolUse', input('post-bash', { tool_input: { command: 'precedent record --rule "Store money as integer cents."' }, tool_response: { stdout: kept.out } }));
   assert.strictEqual(prompt('Money is stored as integer cents, floats caused rounding bugs last year.').stdout, '');
   // In a session that has not been shown the rule, it comes back with the message, and is not announced as new.
   const later = runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session: newSession(), change: { prompt: 'Money is stored as integer cents, floats caused rounding bugs last year.' } }));
-  assert.match(later.context, /^\[nsit\] Agreed earlier for this project, and relevant to this message:\n- Store money as integer cents\./);
+  assert.match(later.context, /^\[precedent\] Agreed earlier for this project, and relevant to this message:\n- Store money as integer cents\./);
   assert.ok(!later.context.includes('Said in this message'));
 });

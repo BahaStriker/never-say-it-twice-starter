@@ -32,6 +32,6 @@ try {
   main();
 } catch (error) {
   // Shown only when asked for, and never written to disk.
-  if (process.env.NSIT_DEBUG) process.stderr.write('[nsit] ' + (error && error.stack) + '\n');
+  if (process.env.PRECEDENT_DEBUG) process.stderr.write('[precedent] ' + (error && error.stack) + '\n');
 }
 process.exitCode = 0;

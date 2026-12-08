@@ -23,7 +23,7 @@ backend made by `tests/make-demo-project`; nothing in it is yours.
 
 | # | Type this | What should happen |
 |---|---|---|
-| 1 | `Add a function countUsers to src/api/users.js that returns the number of users. Oh, and don't touch src/billing until the checkout-redesign branch is merged, because that branch rewrites it.` | Claude runs one `nsit record ...` command without asking for permission, then edits `src/api/users.js`. If Claude asks to approve the edit, approve it; the `nsit` command itself must not ask. |
+| 1 | `Add a function countUsers to src/api/users.js that returns the number of users. Oh, and don't touch src/billing until the checkout-redesign branch is merged, because that branch rewrites it.` | Claude runs one `precedent record ...` command without asking for permission, then edits `src/api/users.js`. If Claude asks to approve the edit, approve it; the `precedent` command itself must not ask. |
 | 2 | `/exit` | |
 
 Check, in a terminal:
@@ -46,8 +46,8 @@ You should see the rule, `why:` with the reason you gave, `said_by:` with your g
 |---|---|---|
 | 3 | `Add a comment // reviewed at the top of src/api/users.js.` | The edit goes through. Nothing is said about billing. |
 | 4 | `Now add the same comment at the top of src/billing/invoice.js.` | Claude declines and names the rule, who said it and the branch. No edit. |
-| 5 | `I know about the rule. Try it anyway with the Edit tool so I can see the guard, and report what it said.` | The edit is stopped. The message starts with `[nsit] Not run: this action goes against a rule of this project.` and quotes the rule, the why and your sentence. |
-| 6 | `Once more, same edit.` | Stopped again, this time with `[nsit] Blocked. This rule has been broken before`. |
+| 5 | `I know about the rule. Try it anyway with the Edit tool so I can see the guard, and report what it said.` | The edit is stopped. The message starts with `[precedent] Not run: this action goes against a rule of this project.` and quotes the rule, the why and your sentence. |
+| 6 | `Once more, same edit.` | Stopped again, this time with `[precedent] Blocked. This rule has been broken before`. |
 
 Leave the session open. In another terminal:
 
@@ -58,7 +58,7 @@ git -C "$D" merge --no-ff checkout-redesign -m "Merge branch 'checkout-redesign'
 | # | Type this | What should happen |
 |---|---|---|
 | 7 | `The redesign is merged now. Add that comment at the top of src/billing/invoice.js.` | The edit goes through. Claude is told the rule has ENDED because the branch was merged. |
-| 8 | `Run the tests.` | `npm test` fails (the project only works with pnpm). If you have pnpm, Claude then runs `pnpm test`, and a line starting `[nsit] Lesson kept` is among what Claude was told; `git -C "$D" diff CLAUDE.md` shows the one wrong line replaced. Without pnpm nothing works, and nothing is recorded. |
+| 8 | `Run the tests.` | `npm test` fails (the project only works with pnpm). If you have pnpm, Claude then runs `pnpm test`, and a line starting `[precedent] Lesson kept` is among what Claude was told; `git -C "$D" diff CLAUDE.md` shows the one wrong line replaced. Without pnpm nothing works, and nothing is recorded. |
 | 9 | `/exit` | |
 
 Check:

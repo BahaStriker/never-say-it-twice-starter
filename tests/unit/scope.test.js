@@ -55,7 +55,7 @@ test('the rule from that sentence stops an edit in web/legacy and leaves the res
   assert.ok(denied(edit('web/legacy/old.js')), 'the frozen folder');
   assert.strictEqual(edit('web/other.js').stdout, '', 'a file next to it');
   assert.strictEqual(edit('web/app/main.js').stdout, '', 'another folder under the same parent');
-  assert.deepStrictEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), ['nsit-web-legacy.md']);
+  assert.deepStrictEqual(fs.readdirSync(path.join(project, '.claude', 'rules')), ['precedent-web-legacy.md']);
 });
 
 // Found on a public Python repo once its dependencies were installed.

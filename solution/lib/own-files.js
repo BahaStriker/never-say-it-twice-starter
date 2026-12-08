@@ -4,8 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const START = '<!-- never-say-it-twice:start -->';
-const END = '<!-- never-say-it-twice:end -->';
+const START = '<!-- precedent:start -->';
+const END = '<!-- precedent:end -->';
 
 const exists = (root, rel) => fs.existsSync(path.join(root, rel));
 
@@ -65,7 +65,7 @@ function ownFiles(root) {
   const files = launchFiles(root);
   try {
     for (const name of fs.readdirSync(path.join(root, '.claude', 'rules')).sort()) {
-      if (name.endsWith('.md') && !name.startsWith('nsit-')) files.push(`.claude/rules/${name}`);
+      if (name.endsWith('.md') && !name.startsWith('precedent-')) files.push(`.claude/rules/${name}`);
     }
   } catch { /* no rules folder */ }
   return files;

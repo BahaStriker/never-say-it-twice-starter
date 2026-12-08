@@ -1,7 +1,7 @@
 'use strict';
 // The record: one Markdown file per rule in .claude/memory/, with front matter that code
 // reads and a short text below it that people read. This is the source of truth; CLAUDE.md
-// and .claude/rules/nsit-*.md are written out from it.
+// and .claude/rules/precedent-*.md are written out from it.
 
 const fs = require('fs');
 const path = require('path');
@@ -176,7 +176,7 @@ function read(root, id) {
 }
 
 // The projects whose rule files this process has written or removed. Whoever started the
-// process (a hook, the `nsit` command) asks once at the end and rewrites their INDEX.md.
+// process (a hook, the `precedent` command) asks once at the end and rewrites their INDEX.md.
 const changed = new Set();
 function changedProjects() {
   const roots = [...changed];

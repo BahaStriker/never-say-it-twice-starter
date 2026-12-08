@@ -105,7 +105,7 @@ const FAMILIES = [
   ['run', /\b(start|serve|dev|runserver|up)\b|\b(go|cargo|make) run\b/i],
 ];
 // Commands that look around or move files: never an attempt at a task.
-const NOT_A_TASK = /^(echo|printf|cd|ls|cat|head|tail|grep|rg|egrep|find|git|pwd|which|wc|sed|awk|less|more|stat|file|tree|mkdir|touch|rm|mv|cp|chmod|export|source|test|\[|command|type|env|nsit)\b/;
+const NOT_A_TASK = /^(echo|printf|cd|ls|cat|head|tail|grep|rg|egrep|find|git|pwd|which|wc|sed|awk|less|more|stat|file|tree|mkdir|touch|rm|mv|cp|chmod|export|source|test|\[|command|type|env|precedent)\b/;
 
 const stripEnv = (part) => part.replace(/^(\w+=("[^"]*"|'[^']*'|\S*)\s+)+/, '');
 

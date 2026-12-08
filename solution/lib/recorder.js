@@ -1,5 +1,5 @@
 'use strict';
-// The recorder behind the `nsit` command. Apart from the hooks, which note what the user
+// The recorder behind the `precedent` command. Apart from the hooks, which note what the user
 // says, this is the only thing that changes the record. It checks every field, refuses
 // what it cannot enforce or explain, rebuilds CLAUDE.md and the rules files, and prints
 // what it did so Claude can read it back.
@@ -30,9 +30,9 @@ const FLAGS = {
 
 const LISTS = ['applies-to', 'tools', 'ends-when', 'depends-on'];
 
-const USAGE = `nsit: the project's memory, kept in .claude/memory/
+const USAGE = `precedent: the project's memory, kept in .claude/memory/
 
-  nsit record --rule "<one imperative line>" --why "<the reason>" --source "<the words it came from>"
+  precedent record --rule "<one imperative line>" --why "<the reason>" --source "<the words it came from>"
         [--id <id>]              complete or change an existing record (other fields stay as they are)
         [--kind decision|convention|lesson|prohibition]
         [--applies-to "src/dir/**,other/file.js" | all | task:tests]
@@ -45,18 +45,18 @@ const USAGE = `nsit: the project's memory, kept in .claude/memory/
         [--said-by user|Claude|CLAUDE.md|observed-failure] [--enforce remind|block]
         [--supersedes <id>]      the rule this one replaces
         [--project-wide]         keep "all" although the quote names a folder
-  nsit end <id> --reason "<why it no longer applies>"
-  nsit dismiss <id>              drop a provisional record that is not a lasting rule
-  nsit forget <id>               delete a record
-  nsit list [--all]              show the record (--all includes ended ones)
-  nsit why <path>                the rules that apply to a file, and where each came from
+  precedent end <id> --reason "<why it no longer applies>"
+  precedent dismiss <id>              drop a provisional record that is not a lasting rule
+  precedent forget <id>               delete a record
+  precedent list [--all]              show the record (--all includes ended ones)
+  precedent why <path>                the rules that apply to a file, and where each came from
 `;
 
 class Problem extends Error {}
 
 function parseArgs(argv) {
   const command = argv[0];
-  if (!command || !FLAGS[command]) throw new Problem(`unknown command "${command || ''}". Run: nsit help`);
+  if (!command || !FLAGS[command]) throw new Problem(`unknown command "${command || ''}". Run: precedent help`);
   const known = FLAGS[command];
   const flags = {};
   const rest = [];
@@ -65,7 +65,7 @@ function parseArgs(argv) {
     if (!arg.startsWith('--')) { rest.push(arg); continue; }
     const eq = arg.indexOf('=');
     const name = arg.slice(2, eq === -1 ? undefined : eq);
-    if (!(name in known)) throw new Problem(`unknown option --${name} for "nsit ${command}". Run: nsit help`);
+    if (!(name in known)) throw new Problem(`unknown option --${name} for "precedent ${command}". Run: precedent help`);
     if (known[name] === true) { flags[name] = true; continue; }
     const value = eq === -1 ? argv[++i] : arg.slice(eq + 1);
     if (value === undefined) throw new Problem(`--${name} needs a value`);
@@ -192,7 +192,7 @@ function cmdRecord(root, flags) {
     problems.push(`--ends-when "${item}": use branch-merged:<name>, date:YYYY-MM-DD, file-exists:<path>, file-missing:<path>, tag:<name> or "prose:<text>"`);
   }
   const replaced = rec.supersedes ? all.find((r) => r.id === rec.supersedes) : null;
-  if (rec.supersedes && !replaced) problems.push(`--supersedes "${rec.supersedes}": no such record. Run: nsit list`);
+  if (rec.supersedes && !replaced) problems.push(`--supersedes "${rec.supersedes}": no such record. Run: precedent list`);
   if (problems.length) throw new Problem(`not saved:\n  - ${problems.join('\n  - ')}`);
 
   if (!rec.id) rec.id = record.makeId(rec.rule, all.map((r) => r.id));
@@ -227,9 +227,9 @@ function show(rec) {
 const wrote = (rec, changed) => `  written to: .claude/memory/${rec.id}.md${changed.length ? ', ' + changed.join(', ') : ''}`;
 
 function mustFind(root, id) {
-  if (!id) throw new Problem('give the id of the record. Run: nsit list');
+  if (!id) throw new Problem('give the id of the record. Run: precedent list');
   const rec = /^[a-z0-9][a-z0-9-]{0,60}$/.test(id) ? record.read(root, id) : null;
-  if (!rec) throw new Problem(`no record "${id}". Run: nsit list`);
+  if (!rec) throw new Problem(`no record "${id}". Run: precedent list`);
   return rec;
 }
 
@@ -244,7 +244,7 @@ function cmdEnd(root, flags, rest) {
 
 function cmdDismiss(root, flags, rest) {
   const rec = mustFind(root, rest[0]);
-  if (!['pending', 'unconfirmed'].includes(rec.status)) throw new Problem(`"${rec.id}" is ${rec.status}, not provisional. Use: nsit end ${rec.id} --reason "..." (or nsit forget ${rec.id})`);
+  if (!['pending', 'unconfirmed'].includes(rec.status)) throw new Problem(`"${rec.id}" is ${rec.status}, not provisional. Use: precedent end ${rec.id} --reason "..." (or precedent forget ${rec.id})`);
   record.remove(root, rec.id);
   return `dismissed ${rec.id}: nothing was kept`;
 }
@@ -271,7 +271,7 @@ function effectOf(rec) {
 }
 
 function cmdWhy(root, flags, rest) {
-  if (!rest[0]) throw new Problem('give a path: nsit why src/some/file.js');
+  if (!rest[0]) throw new Problem('give a path: precedent why src/some/file.js');
   const rel = relative(root, path.resolve(process.cwd(), rest[0]));
   if (!rel) throw new Problem(`"${rest[0]}" is not inside this project`);
   const active = record.readAll(root).filter((r) => r.status === 'active');
@@ -294,10 +294,10 @@ function run(argv, cwd) {
     const handler = { record: cmdRecord, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget, list: cmdList, why: cmdWhy }[command];
     const text = handler(root, flags, rest);
     refreshChanged(); // the one-page INDEX.md follows every change
-    return { code: 0, text: 'nsit: ' + text };
+    return { code: 0, text: 'precedent: ' + text };
   } catch (error) {
-    if (error instanceof Problem) return { code: 1, text: 'nsit: ' + error.message };
-    return { code: 1, text: 'nsit: failed: ' + (error && error.message) };
+    if (error instanceof Problem) return { code: 1, text: 'precedent: ' + error.message };
+    return { code: 1, text: 'precedent: failed: ' + (error && error.message) };
   }
 }
 

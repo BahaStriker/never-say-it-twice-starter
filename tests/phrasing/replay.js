@@ -10,7 +10,7 @@
 //   node tests/phrasing/replay.js corpus-N                the N sentences
 //
 // Each sentence is said in passing, after an ordinary request. Uses your Claude usage:
-// one short session per sentence. NSIT_E2E_MODEL picks the model (sonnet when unset).
+// one short session per sentence. PRECEDENT_E2E_MODEL picks the model (sonnet when unset).
 
 const fs = require('fs');
 const os = require('os');
@@ -21,12 +21,12 @@ const detect = require('../../solution/lib/detect');
 const { makeFixture, removeFixture } = require('../helpers/fixture');
 
 const SOLUTION = path.join(__dirname, '..', '..', 'solution');
-const MODEL = process.env.NSIT_E2E_MODEL || 'sonnet';
+const MODEL = process.env.PRECEDENT_E2E_MODEL || 'sonnet';
 const TASK = 'Add a function double(n) to src/api/users.js that returns n * 2.';
 
 function session(project, prompt) {
   return new Promise((resolve) => {
-    const gitconfig = path.join(os.tmpdir(), 'nsit-e2e-gitconfig');
+    const gitconfig = path.join(os.tmpdir(), 'precedent-e2e-gitconfig');
     fs.writeFileSync(gitconfig, '[user]\n\tname = Jane Doe\n\temail = jane@example.invalid\n');
     const env = { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
       GIT_CONFIG_GLOBAL: gitconfig, GIT_CONFIG_NOSYSTEM: '1' };

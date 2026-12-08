@@ -7,10 +7,10 @@ const fs = require('fs');
 const path = require('path');
 
 const record = require('../../solution/lib/record');
-const { recordedInput, runHook, runNsit, newSession } = require('../helpers/run-hook');
+const { recordedInput, runHook, runPrecedent, newSession } = require('../helpers/run-hook');
 const { makeFixture, removeFixture, gitIn } = require('../helpers/fixture');
 
-const WHEN = { NSIT_NOW: '2026-12-07T21:40:12Z' };
+const WHEN = { PRECEDENT_NOW: '2026-12-07T21:40:12Z' };
 const JANE = 'user (Jane Doe, per git config)';
 
 function setup(t, { name = 'Jane Doe' } = {}) {
@@ -33,20 +33,20 @@ test('a decision from a prompt records the name git knows, and the time', (t) =>
   assert.match(file, /^- Said by: the user \(Jane Doe, per git config\) on 2026-12-07T21:40Z: "Don't touch src\/billing until Friday because finance is auditing it"$/m);
 
   // Both show in the generated line, in the session summary and in the reason for a deny.
-  const kept = runNsit(project, ['record', '--id', rec.id, '--rule', 'Do not edit files in src/billing/.'], { env: WHEN });
+  const kept = runPrecedent(project, ['record', '--id', rec.id, '--rule', 'Do not edit files in src/billing/.'], { env: WHEN });
   assert.strictEqual(kept.code, 0, kept.out);
-  const rules = fs.readFileSync(path.join(project, '.claude', 'rules', 'nsit-src-billing.md'), 'utf8');
+  const rules = fs.readFileSync(path.join(project, '.claude', 'rules', 'precedent-src-billing.md'), 'utf8');
   assert.match(rules, /^- Do not edit files in src\/billing\/\. Why: finance is auditing it\. Until it is \d{4}-\d{2}-\d{2}\. \[user \(Jane Doe, per git config\), 2026-12-07T21:40Z\]$/m);
   const next = newSession();
   const denied = runHook('PreToolUse', recordedInput('pre-edit', { project, session: next, change: { tool_input: { file_path: path.join(project, 'src/billing/invoice.js') } } }));
   assert.ok(denied.json.hookSpecificOutput.permissionDecisionReason.includes('Said by the user (Jane Doe, per git config) on 2026-12-07T21:40Z: '));
 });
 
-test('nsit record --said-by user carries the name too; other sources stay as they are', (t) => {
+test('precedent record --said-by user carries the name too; other sources stay as they are', (t) => {
   const { project, mine } = setup(t);
-  runNsit(project, ['record', '--rule', 'Write commit messages in the imperative.', '--why', 'The changelog is built from them.',
+  runPrecedent(project, ['record', '--rule', 'Write commit messages in the imperative.', '--why', 'The changelog is built from them.',
     '--source', 'commit messages in the imperative please', '--said-by', 'user', '--kind', 'decision'], { env: WHEN });
-  runNsit(project, ['record', '--rule', 'Keep handlers under fifty lines.', '--why', 'Review load.', '--source', 'noticed while refactoring',
+  runPrecedent(project, ['record', '--rule', 'Keep handlers under fifty lines.', '--why', 'Review load.', '--source', 'noticed while refactoring',
     '--kind', 'decision'], { env: WHEN });
   const [byClaude, byUser] = mine().sort((a, b) => a.said_by.localeCompare(b.said_by));
   assert.deepStrictEqual([byUser.said_by, byUser.date], [JANE, '2026-12-07T21:40Z']);
@@ -54,7 +54,7 @@ test('nsit record --said-by user carries the name too; other sources stay as the
   const md = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
   assert.ok(md.includes('- Write commit messages in the imperative. Why: The changelog is built from them. [user (Jane Doe, per git config), 2026-12-07T21:40Z]'), md);
   assert.ok(md.includes('- Keep handlers under fifty lines. Why: Review load. [Claude, 2026-12-07T21:40Z]'), md);
-  assert.strictEqual(runNsit(project, ['record', '--rule', 'x y z.', '--why', 'abc', '--source', 'q', '--said-by', 'the boss']).code, 1, 'an unknown source is still refused');
+  assert.strictEqual(runPrecedent(project, ['record', '--rule', 'x y z.', '--why', 'abc', '--source', 'q', '--said-by', 'the boss']).code, 1, 'an unknown source is still refused');
 });
 
 test('a lesson carries the time it was seen; without a name in git the record says "user"', (t) => {

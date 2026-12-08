@@ -34,7 +34,7 @@ function note(input, event, raw, errorText) {
       hookEventName: event,
       additionalContext: `${TAG} \`${command}\` failed with: ${line}. If another way of doing this works in this project, it is kept as a lesson ` +
         'for later sessions (the same thing started with a different tool is noticed by itself; anything else can be recorded with ' +
-        '`nsit record --kind lesson --said-by observed-failure --source "<the failed command>" --rule "..." --why "..."`).',
+        '`precedent record --kind lesson --said-by observed-failure --source "<the failed command>" --rule "..." --why "..."`).',
     },
   };
 }

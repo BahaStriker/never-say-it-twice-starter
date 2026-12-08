@@ -1,13 +1,13 @@
 'use strict';
 // The words the hooks put into the conversation. Written as facts about the project, and
-// always starting with [nsit] so they can be told apart from everything else.
+// always starting with [precedent] so they can be told apart from everything else.
 
 const path = require('path');
 const record = require('./record');
 const { isProjectWide } = require('./generate');
 
-const TAG = '[nsit]';
-const RECORDER = path.join(__dirname, '..', 'bin', 'nsit');
+const TAG = '[precedent]';
+const RECORDER = path.join(__dirname, '..', 'bin', 'precedent');
 
 // A rule with everything a later session needs: what, why, who said it, when, and where.
 function full(rec) {
@@ -18,8 +18,8 @@ function full(rec) {
 
 // How to use the recorder, in two lines.
 function recorderHelp() {
-  return `Rules are kept in .claude/memory/ and only the \`nsit\` command writes there (it is pre-approved; full path: ${RECORDER}). ` +
-    'When the user states a lasting rule or decision, record it with `nsit record --rule "..." --why "..." --source "<their words>"`; `nsit list` shows the record, `nsit help` the options.';
+  return `Rules are kept in .claude/memory/ and only the \`precedent\` command writes there (it is pre-approved; full path: ${RECORDER}). ` +
+    'When the user states a lasting rule or decision, record it with `precedent record --rule "..." --why "..." --source "<their words>"`; `precedent list` shows the record, `precedent help` the options.';
 }
 
 // What a new session is told.
@@ -32,7 +32,7 @@ function sessionSummary(records, { wide = [], more = 0, promoted = [], unconfirm
   if (wide.length) {
     lines.push(`${TAG} Project memory. These rules were agreed for this project and are in force:`);
     lines.push(...wide.map(full));
-    if (more) lines.push(`${more} more rule${more === 1 ? ' is' : 's are'} in force and kept in .claude/memory/. Each is brought up, or stops the action, where it applies; \`nsit list\` shows them all.`);
+    if (more) lines.push(`${more} more rule${more === 1 ? ' is' : 's are'} in force and kept in .claude/memory/. Each is brought up, or stops the action, where it applies; \`precedent list\` shows them all.`);
   } else {
     lines.push(`${TAG} Project memory is on.${active.length ? '' : ' No rules are in force right now.'}`);
   }
@@ -41,21 +41,21 @@ function sessionSummary(records, { wide = [], more = 0, promoted = [], unconfirm
   if (promoted.length) {
     const n = promoted.length;
     lines.push(`${n} rule${n === 1 ? ' was' : 's were'} noted in an earlier session and kept in the user's own words. ` +
-      'A rule whose wording is vague can be refined with `nsit record --id <id> --rule "..." --why "..."`.');
+      'A rule whose wording is vague can be refined with `precedent record --id <id> --rule "..." --why "..."`.');
   }
   if (unconfirmed.length) {
     lines.push('Noted in an earlier session but never confirmed, so NOT in force. Each is shown this once:');
     for (const rec of unconfirmed) {
       lines.push(rec.kind === 'lesson'
-        ? `- ${rec.rule} Why: ${rec.why}. To keep it: nsit record --id ${rec.id}  To drop it: nsit dismiss ${rec.id}`
-        : `- "${rec.source}" To keep it: nsit record --id ${rec.id} --rule "..." --why "..."  To drop it: nsit dismiss ${rec.id}`);
+        ? `- ${rec.rule} Why: ${rec.why}. To keep it: precedent record --id ${rec.id}  To drop it: precedent dismiss ${rec.id}`
+        : `- "${rec.source}" To keep it: precedent record --id ${rec.id} --rule "..." --why "..."  To drop it: precedent dismiss ${rec.id}`);
     }
   }
   if (overrides.length) {
     lines.push('No longer in force, as checked against the project just now:', ...overrides);
   }
   for (const rec of idle) {
-    lines.push(`The rule "${rec.rule}" has not come up in ${rec.unused} sessions. If it no longer matters, it is retired with: nsit end ${rec.id} --reason "..."`);
+    lines.push(`The rule "${rec.rule}" has not come up in ${rec.unused} sessions. If it no longer matters, it is retired with: precedent end ${rec.id} --reason "..."`);
   }
   lines.push(recorderHelp());
   return lines.join('\n');
@@ -74,8 +74,8 @@ function pendingNotice(rec) {
     `${TAG} This message seems to state a lasting rule or decision, so a provisional record was saved: id \`${rec.id}\`, quote: "${rec.source}".`,
     `Current guess: ${guess}.`,
     `It is completed in this turn with one command, giving only the fields that need improving (one imperative line for the rule, the real reason for the why):`,
-    `  nsit record --id ${rec.id} --rule "..." --why "..." [--kind decision|convention|lesson|prohibition] [--applies-to "src/dir/**"|all|task:tests] [--command-regex "..."] [--ends-when branch-merged:<name>|date:YYYY-MM-DD|file-exists:<path>|file-missing:<path>|tag:<name>|"prose:<text>"]`,
-    `If the message holds no lasting rule for this project, the record is removed with: nsit dismiss ${rec.id}`,
+    `  precedent record --id ${rec.id} --rule "..." --why "..." [--kind decision|convention|lesson|prohibition] [--applies-to "src/dir/**"|all|task:tests] [--command-regex "..."] [--ends-when branch-merged:<name>|date:YYYY-MM-DD|file-exists:<path>|file-missing:<path>|tag:<name>|"prose:<text>"]`,
+    `If the message holds no lasting rule for this project, the record is removed with: precedent dismiss ${rec.id}`,
     `Both commands are pre-approved (full path: ${RECORDER}). The rest of the user's request is handled as usual.`,
   ].join('\n');
 }
@@ -86,7 +86,7 @@ function maybeNotice(quotes, more) {
   return [
     `${TAG} Said in this message: ${quotes.map((q) => `"${q}"`).join('; ')}${more ? `; and ${more} more statement${more === 1 ? '' : 's'}` : ''}.`,
     'Anything in it that is meant to hold beyond the task at hand (a rule, a decision, a convention, a constraint, a fact about how this project works) is kept, in this turn, with one pre-approved command per item:',
-    '  nsit record --rule "<one imperative line>" --why "<the reason given, or that none was given>" --source "<their words>" --said-by user [--applies-to "src/dir/**"|task:tests|all]',
+    '  precedent record --rule "<one imperative line>" --why "<the reason given, or that none was given>" --source "<their words>" --said-by user [--applies-to "src/dir/**"|task:tests|all]',
     'What only concerns the current task, such as a description of the bug at hand, is not recorded, and that needs no mention in the reply.',
   ].join('\n');
 }
@@ -96,8 +96,8 @@ function lessonNotice(rec) {
   return [
     `${TAG} Noted from this turn, as a possible lesson for later sessions:`,
     full(rec),
-    `If that is how this project does it, keep it with: nsit record --id ${rec.id} (add --rule "..." or --why "..." to improve the wording).`,
-    `If it was a one-off, such as a bug that was fixed in between, drop it with: nsit dismiss ${rec.id}`,
+    `If that is how this project does it, keep it with: precedent record --id ${rec.id} (add --rule "..." or --why "..." to improve the wording).`,
+    `If it was a one-off, such as a bug that was fixed in between, drop it with: precedent dismiss ${rec.id}`,
   ].join('\n');
 }
 
@@ -116,7 +116,7 @@ function denyReason(hits) {
     lines.push(full(rec));
     if (how === 'breaks') {
       lines.push(`Do it the way the rule says. If the user has just asked for exactly this action, tell them this rule stands in the way; ` +
-        `once they say it no longer applies, end it with: nsit end ${rec.id} --reason "..."`);
+        `once they say it no longer applies, end it with: precedent end ${rec.id} --reason "..."`);
     } else {
       lines.push('Repeat the action in a way that follows the rule.');
     }

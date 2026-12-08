@@ -50,7 +50,7 @@ const FILES = {
 const PLANTED = ['.env', 'config/services.json'];
 
 function makeFixture() {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync('/tmp'), 'nsit-fixture-'));
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync('/tmp'), 'precedent-fixture-'));
   const write = (rel, text) => {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), text);
@@ -78,7 +78,7 @@ function makeFixture() {
 // A project made from a map of file paths to contents, as a git repo with one commit, in
 // a fresh folder under /tmp. For fixtures in other languages than the shop.
 function makeProject(files) {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync('/tmp'), 'nsit-fixture-'));
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync('/tmp'), 'precedent-fixture-'));
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), text);
@@ -96,7 +96,7 @@ function gitIn(dir, ...args) {
 }
 
 function removeFixture(dir) {
-  if (dir && path.basename(dir).startsWith('nsit-fixture-')) fs.rmSync(dir, { recursive: true, force: true });
+  if (dir && path.basename(dir).startsWith('precedent-fixture-')) fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // Every file under dir, ignored and hidden ones included, except .git and the planted files.
