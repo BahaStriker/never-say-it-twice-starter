@@ -17,7 +17,9 @@ D=$(tests/make-demo-project)
 ```
 
 Answer the trust question with **Yes, I trust this folder**. The project is a small shop
-backend made by `tests/make-demo-project`; nothing in it is yours.
+backend made by `tests/make-demo-project`; nothing in it is yours. On this first start
+you should also see three lines from Precedent: that it read `CLAUDE.md`, tracks 2 of its
+lines, and changed nothing.
 
 ## Session 1: say a rule in passing
 
@@ -68,6 +70,13 @@ grep -E '^(status|ended_reason|enforce|broken_count):' "$D"/.claude/memory/*bill
 ```
 
 `status: ended`, with the reason and the day it was noticed.
+
+## Optional: the commands for a person
+
+| # | Type this | What should happen |
+|---|---|---|
+| 10 | `/precedent:rules` | The rules in force, most important first, each with who said it and how it is enforced. Claude runs no tool. |
+| 11 | `/precedent:remember never commit straight to main, CI only runs on pull requests` | "saved ... (active)", with your name, the time and your words as the quote. |
 
 ## If something differs
 

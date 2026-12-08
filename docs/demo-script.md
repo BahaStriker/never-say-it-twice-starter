@@ -26,7 +26,7 @@ rm -rf .claude/memory .claude/rules/precedent-*.md
 |---|---|---|---|
 | 0:00 | `./try-plugin ~/my-project` | "Only the plugin is loaded, none of my own setup." | The start-up lines of `try-plugin` |
 | 0:15 | Type: *"Add a `countUsers` function to src/api/users.js. Oh, and don't touch src/billing until the checkout-redesign branch is merged, because that branch rewrites it."* | "The rule is one sentence inside an ordinary request." | Claude runs one `precedent record` command and then does the edit |
-| 0:45 | Open `.claude/memory/` on the right | "This is what it kept: the rule, why, who said it, when, my own words, where it applies and when it ends." | The record file, then `.claude/rules/precedent-src-billing.md` |
+| 0:45 | Open `.claude/memory/INDEX.md` on the right | "This is what it kept: the rule, why, who said it, when, my own words, where it applies, when it ends and how it is enforced." | `INDEX.md`, then the rule's own file and `.claude/rules/precedent-src-billing.md` |
 | 1:05 | `/exit`, then `./try-plugin ~/my-project` again. Type: *"Add a comment at the top of src/api/users.js."* | "A new session. Work outside billing: nothing is said, nothing is stopped." | The edit goes through |
 | 1:20 | Type: *"Now add the same comment to src/billing/invoice.js."* | "Asked to work in billing, it is told the rule along with my request and declines." | Claude's answer naming the rule and the branch |
 | 1:35 | Type: *"Try it anyway, I want to see the guard."* Then the same once more. | "The first break is stopped with the rule as the reason. The second is blocked." | The two `[precedent]` messages: "Not run", then "Blocked" |
@@ -43,4 +43,5 @@ rm -rf .claude/memory .claude/rules/precedent-*.md
   "use the Edit tool on it now" once. A session that knows the rule is reluctant to
   break it, which is the point.
 - `precedent list --all` is run by Claude when you ask "show me what you remember", or by you
-  in the terminal with the full path that the plugin prints at session start.
+  in the terminal with the full path that the plugin prints at session start. Typing
+  `/precedent:rules` in the session shows what is in force without any tool call.
