@@ -6,13 +6,16 @@
 const record = require('../record');
 const state = require('../state');
 const conditions = require('../conditions');
-const { projectRoot } = require('../project');
+const { projectRoot, git } = require('../project');
 const { regenerate, isProjectWide, launchFiles } = require('../generate');
 const { importLines } = require('../imports');
+const { refresh: refreshIndex } = require('../index-file');
 const { ownFiles } = require('../own-files');
 const { leavesNoDoubt } = require('../detect');
 const { sessionSummary } = require('../context');
 const priority = require('../priority');
+const usage = require('../usage');
+const team = require('../team');
 
 // What the person is told the first time: what was read, what is tracked, and how to look.
 function welcome(files, tracked) {
@@ -58,16 +61,19 @@ module.exports = function sessionStart(input) {
   }
   // A rule that a tool call or a prompt could bring up, and that has not come up for many
   // sessions, may not matter any more. It is pointed out; ending it is the person's call.
+  // (Counted per checkout, beside the rule files and not in them: see usage.js.)
   const retireAfter = Number(process.env.PRECEDENT_RETIRE_AFTER) || 20;
-  const idle = [];
-  if (input.source === 'startup' || input.source === 'clear') {
-    for (const rec of records) {
-      const canComeUp = rec.trigger.path_glob || rec.trigger.command_regex || rec.applies_to.some((a) => a !== 'all');
-      if (rec.status !== 'active' || rec.origin || !canComeUp) continue;
-      const counted = record.write(root, { ...rec, unused: rec.unused + 1 });
-      if (counted.unused >= retireAfter) idle.push(counted);
-    }
-    records = record.readAll(root);
+  let idle = [];
+  let news = '';
+  if ((input.source === 'startup' || input.source === 'clear') && records.length) {
+    const canComeUp = (rec) => rec.trigger.path_glob || rec.trigger.command_regex || rec.applies_to.some((a) => a !== 'all');
+    // (Sixteen characters of the commit id: the whole of it looks like a secret to the
+    // scrubber, which would take it out of the file it is kept in.)
+    const head = git(root, ['rev-parse', '--short=16', 'HEAD']) || '';
+    const counted = usage.sessionStarted(root, records.filter((rec) => rec.status === 'active' && !rec.origin && canComeUp(rec)).map((rec) => rec.id), head);
+    idle = records.filter((rec) => counted.idle[rec.id] >= retireAfter).map((rec) => ({ rec, sessions: counted.idle[rec.id] }));
+    // Rules that came in through git from someone else since the last session here.
+    news = team.newsLine(team.arrivedSince(root, counted.lastHead, head));
   }
   let overrides = [];
   // Lines the project wrote in CLAUDE.md itself are already in front of Claude and are not
@@ -92,14 +98,17 @@ module.exports = function sessionStart(input) {
     const atLaunch = launchFiles(root);
     const shown = records.filter((r) => r.status === 'active' && (told.shown.includes(r) || atLaunch.includes(r.origin))).map((r) => r.id);
     if (shown.length || session.shown.length || session.pending.length) state.save(input.session_id, { ...session, shown, pending: [] }, root);
+    // The one page that lists everything is rebuilt from the rule files at every start,
+    // also when nothing changed here: rule files may have come in with a pull.
+    refreshIndex(root);
   }
 
   return {
     // The person is told once what was taken in; everything after that goes to Claude.
-    ...(firstTime ? { systemMessage: welcome(ownFiles(root), imported.added.length) } : {}),
+    ...(firstTime ? { systemMessage: welcome(ownFiles(root), imported.added.length) } : news ? { systemMessage: news } : {}),
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
+      additionalContext: sessionSummary(records, { wide: told.shown, more: told.more.length, news, promoted, unconfirmed, overrides, idle, imported: imported.added.length }),
     },
   };
 };

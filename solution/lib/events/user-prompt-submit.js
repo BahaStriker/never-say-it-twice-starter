@@ -156,7 +156,6 @@ module.exports = function userPromptSubmit(input) {
     .map((rec) => ({ rec, fit: fit(rec) })).filter((x) => x.fit)
     .sort((a, b) => b.fit - a.fit || importance(a.rec, b.rec)).map((x) => x.rec).slice(0, asked ? 15 : 8);
   if (relevant.length) {
-    for (const rec of relevant) if (rec.unused) record.write(root, { ...rec, unused: 0 });
     usage.bump(root, relevant.map((rec) => rec.id));
     parts.push(recallNotice(relevant));
     session.shown.push(...relevant.map((r) => r.id));

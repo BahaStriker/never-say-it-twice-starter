@@ -36,10 +36,10 @@ module.exports = function preToolUse(input) {
     // Look again before acting on it: it may have ended since the session started.
     const changed = conditions.check(rec, root);
     if (changed) { over.push(changed); continue; }
-    // It came up: that is what the count of unused sessions is about.
-    hits.push({ rec: rec.unused ? record.write(root, { ...rec, unused: 0 }) : rec, how });
+    hits.push({ rec, how });
   }
   if (over.length) regenerate(root);
+  // They came up: that is counted, per checkout and outside the rule files.
   usage.bump(root, hits.map((hit) => hit.rec.id));
 
   const session = state.load(input.session_id);

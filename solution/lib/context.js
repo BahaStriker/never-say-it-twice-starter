@@ -25,7 +25,7 @@ function recorderHelp() {
 // What a new session is told.
 // `wide` are the rules for the whole project that are shown in full (the most important
 // ones, see priority.js) and `more` is how many others there are.
-function sessionSummary(records, { wide = [], more = 0, promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
+function sessionSummary(records, { wide = [], more = 0, news = '', promoted = [], unconfirmed = [], overrides = [], idle = [], imported = 0 } = {}) {
   const active = records.filter((r) => r.status === 'active');
   const scoped = active.filter((r) => !isProjectWide(r) && r.said_by !== 'CLAUDE.md').length;
   const lines = [];
@@ -36,6 +36,7 @@ function sessionSummary(records, { wide = [], more = 0, promoted = [], unconfirm
   } else {
     lines.push(`${TAG} Project memory is on.${active.length ? '' : ' No rules are in force right now.'}`);
   }
+  if (news) lines.push(news);
   if (scoped) lines.push(`${scoped} more rule${scoped === 1 ? ' applies' : 's apply'} only to certain folders or tasks; ${scoped === 1 ? 'it is' : 'they are'} shown when that folder or task comes up.`);
   if (imported) lines.push(`${imported} instruction line${imported === 1 ? '' : 's'} from the project's own instruction files ${imported === 1 ? 'is' : 'are'} now tracked in the record, so a line that goes out of date can be replaced where it stands.`);
   if (promoted.length) {
@@ -54,8 +55,8 @@ function sessionSummary(records, { wide = [], more = 0, promoted = [], unconfirm
   if (overrides.length) {
     lines.push('No longer in force, as checked against the project just now:', ...overrides);
   }
-  for (const rec of idle) {
-    lines.push(`The rule "${rec.rule}" has not come up in ${rec.unused} sessions. If it no longer matters, it is retired with: precedent end ${rec.id} --reason "..."`);
+  for (const { rec, sessions } of idle) {
+    lines.push(`The rule "${rec.rule}" has not come up in ${sessions} sessions. If it no longer matters, it is retired with: precedent end ${rec.id} --reason "..."`);
   }
   lines.push(recorderHelp());
   return lines.join('\n');

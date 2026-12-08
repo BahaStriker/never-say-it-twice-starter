@@ -1,7 +1,12 @@
 'use strict';
-// How often each rule has come up in this checkout: when a tool call touched it, or a
-// prompt was about it. Kept beside the rules in .claude/memory/.usage.json and not inside
-// the rule files, so that a rule file only changes when the rule does.
+// What this checkout counts about the rules, kept beside them in .claude/memory/.usage.json
+// and not inside the rule files:
+//   used: how often each rule has come up (a tool call touched it, a prompt was about it);
+//   idle: how many sessions in a row each rule has not come up;
+//   head: the commit this checkout was at when the last session started.
+// A rule file therefore changes only when the rule does, which is what lets a team commit
+// the rule files without ever conflicting on them. The counters are per person: the
+// folder's own .gitignore keeps this file out of git.
 
 const fs = require('fs');
 const path = require('path');
@@ -9,20 +14,44 @@ const { memoryDir } = require('./project');
 const { safeWrite } = require('./safe-write');
 
 const fileFor = (root) => path.join(memoryDir(root), '.usage.json');
+const IGNORE = '# Counters of the precedent plugin for this checkout. The rule files beside it are meant to be shared.\n.usage.json\n';
+
+function read(root) {
+  let data = {};
+  try { data = JSON.parse(fs.readFileSync(fileFor(root), 'utf8')) || {}; } catch { /* nothing counted yet */ }
+  const map = (value) => (value && typeof value === 'object' ? value : {});
+  return { used: map(data.used), idle: map(data.idle), head: typeof data.head === 'string' ? data.head : '' };
+}
+
+function write(root, data) {
+  safeWrite(fileFor(root), JSON.stringify(data, null, 1) + '\n', root);
+  const ignore = path.join(memoryDir(root), '.gitignore');
+  if (!fs.existsSync(ignore)) safeWrite(ignore, IGNORE, root);
+}
 
 // { <rule id>: <times it came up> }
-function load(root) {
-  try {
-    const counts = JSON.parse(fs.readFileSync(fileFor(root), 'utf8'));
-    return counts && typeof counts === 'object' ? counts : {};
-  } catch { return {}; }
-}
+const load = (root) => read(root).used;
 
+// These rules came up just now.
 function bump(root, ids) {
   if (!ids.length) return;
-  const counts = load(root);
-  for (const id of ids) counts[id] = (Number(counts[id]) || 0) + 1;
-  safeWrite(fileFor(root), JSON.stringify(counts, null, 1) + '\n', root);
+  const data = read(root);
+  for (const id of ids) {
+    data.used[id] = (Number(data.used[id]) || 0) + 1;
+    delete data.idle[id];
+  }
+  write(root, data);
 }
 
-module.exports = { load, bump };
+// A new session starts at commit `head`: each of these rules has gone one more session
+// without coming up. Returns those counts, and the commit the last session started at.
+function sessionStarted(root, ids, head) {
+  const data = read(root);
+  const idle = {};
+  for (const id of ids) idle[id] = (Number(data.idle[id]) || 0) + 1;
+  const lastHead = data.head;
+  write(root, { used: data.used, idle, head: head || data.head });
+  return { idle, lastHead };
+}
+
+module.exports = { load, bump, sessionStarted };

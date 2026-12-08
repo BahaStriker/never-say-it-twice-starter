@@ -25,7 +25,7 @@ function userSaid(root) {
 
 // Front matter keys, in the order they are written.
 const KEYS = ['id', 'rule', 'why', 'kind', 'status', 'enforce', 'said_by', 'date', 'source', 'origin', 'origin_line',
-  'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'asked', 'unused', 'supersedes', 'ended_reason'];
+  'applies_to', 'trigger', 'ends_when', 'depends_on', 'broken_count', 'asked', 'supersedes', 'ended_reason'];
 const TRIGGER_KEYS = ['tools', 'path_glob', 'command_regex', 'content_regex'];
 
 function blank() {
@@ -38,7 +38,6 @@ function blank() {
     applies_to: ['all'], trigger: {},
     ends_when: [], depends_on: [], broken_count: 0,
     asked: 0, // for an unconfirmed record: how many session starts it has been through
-    unused: 0, // session starts since the rule last came up in a tool call or a prompt
     supersedes: '', ended_reason: '',
   };
 }
@@ -64,7 +63,7 @@ function serialize(rec) {
       if (!parts.length) continue;
       lines.push('trigger:');
       for (const k of parts) lines.push(`  ${k}: ${writeValue(value[k])}`);
-    } else if (key === 'asked' || key === 'unused' ? value > 0 : !isEmpty(value) || key === 'broken_count') {
+    } else if (key === 'asked' ? value > 0 : !isEmpty(value) || key === 'broken_count') {
       lines.push(`${key}: ${writeValue(value)}`);
     }
   }
@@ -92,7 +91,6 @@ function parse(text) {
   if (rec.trigger.tools && !Array.isArray(rec.trigger.tools)) rec.trigger.tools = [String(rec.trigger.tools)];
   rec.broken_count = Number(rec.broken_count) || 0;
   rec.asked = Number(rec.asked) || 0;
-  rec.unused = Number(rec.unused) || 0;
   return rec.id ? rec : null;
 }
 

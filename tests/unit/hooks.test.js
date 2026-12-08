@@ -34,8 +34,10 @@ test('SessionStart: answers with [precedent] context, takes the project\'s own l
   assert.ok(result.context.includes('2 instruction lines from the project\'s own instruction files are now tracked'));
   assert.strictEqual(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8'), own, 'CLAUDE.md is byte for byte as it was');
   const added = allFiles(project).sort().filter((f) => !before.includes(f)).map((f) => path.relative(project, f));
-  // One file per line taken in, and the one-page index of the record.
-  assert.deepStrictEqual(added, ['.claude/memory/INDEX.md', '.claude/memory/api-handlers-live-src-api.md', '.claude/memory/run-tests-npm-test.md']);
+  // One file per line taken in, the one-page index of the record, and this checkout's
+  // counters with the .gitignore that keeps them out of git.
+  assert.deepStrictEqual(added, ['.claude/memory/.gitignore', '.claude/memory/.usage.json', '.claude/memory/INDEX.md',
+    '.claude/memory/api-handlers-live-src-api.md', '.claude/memory/run-tests-npm-test.md']);
 });
 
 test('bad input never breaks a session: exit 0 and no output', () => {

@@ -329,3 +329,14 @@ Changes made in the review round (each with a test that failed first):
     plugin never approves that command for Claude by itself), and never over an existing
     hook: then it prints the line to add. A teammate without Claude needs Node and a copy
     of the plugin folder to run either.
+45. **Team memory through git.** A rule file changes only when the rule does: what this
+    checkout counts (how often a rule came up, how many sessions it has not, the commit
+    the last session started at) is in `.claude/memory/.usage.json`, and a `.gitignore`
+    in that folder keeps it out of git. So a team can commit `.claude/memory/` and never
+    conflict on a counter. Rules that arrive with a pull are announced once, at the next
+    session start, in one line to the person and to Claude ("Since your last session
+    here, git brought in 2 new rules from Sam Lee (...)"): commits between the commit the
+    last session started at and the current one, by another author than `git config
+    user.name`, that add, change or remove a rule file. INDEX.md is rebuilt at every
+    session start, so it is right after a pull too. The commit id is kept as 16
+    characters: the scrubber takes a full 40-character id for a secret and removes it.
