@@ -164,8 +164,11 @@ function looksLikeASecretValue(word) {
   if (looksMadeUp(word)) return true;
   if (/^[a-z0-9_-]+$/.test(word) || /^[A-Z0-9_-]+$/.test(word)) return false;
   if (isAClassName(word)) return false;
-  // One digit, at the very end: RateLimiter2, SessionStore2. A class with a number, not a value.
-  if (/^[A-Za-z_-]+\d$/.test(word)) return false;
+  // One digit, at the very end of one unbroken word: RateLimiter2, SessionStore2. A class
+  // with a number, not a value. (Not Granite_Moss_3 or Plum-Kettle-7: words joined by "_"
+  // or "-" are looked at part by part below, and an identifier among them is known by the
+  // project, see knownHere().)
+  if (/^[A-Za-z]+\d$/.test(word)) return false;
   const parts = word.split(/[-_]+/);
   if (parts.length > 1 && parts.every((part) => /^[A-Za-z]+$/.test(part) || /^\d+$/.test(part))) return parts.filter((part) => /^[A-Za-z]+$/.test(part)).length >= 2;
   const pieces = parts.flatMap((part) => part.split(/(?<=[a-z0-9])(?=[A-Z])/));
@@ -173,6 +176,18 @@ function looksLikeASecretValue(word) {
 }
 
 // `known` are words the project's own rule text already uses: names here, whatever they look like.
+// A word joined by underscores (User_Service_2) is an identifier when the project has it:
+// it is a file or a folder, or it stands in one of the project's files on a line that
+// does not name a secret. The same "unless the project knows it" as for a passphrase in
+// lower case (see phraseIsKnown); a word the project does not have is a value.
+const AN_IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+$/;
+function knownHere(word, known) {
+  if (!known) return false;
+  if (known.has(word)) return true;
+  if (!AN_IDENTIFIER.test(word) || !known.projectDir) return false;
+  try { return namesOf(known.projectDir).whole.has(word) || standsInAFile(known.projectDir, word); } catch { return false; }
+}
+
 function valuesInSentencesAboutASecret(text, known) {
   // (Sentences end at a full stop, "!" or "?" followed by a space: not inside "River!Stone2021".)
   return text.split(/(?<=[.!?]\s)|(?<=\n)/).map((whole) => {
@@ -196,7 +211,7 @@ function valuesInSentencesAboutASecret(text, known) {
       const assigned = whole.match(/^([A-Za-z_][A-Za-z0-9_]*=)(.*)$/);
       const name = assigned ? assigned[1] : '';
       const word = assigned ? assigned[2] : whole;
-      return looksLikeASecretValue(word) && !(known && known.has(word)) ? `${before}${name}${MARK}${tail}` : all;
+      return looksLikeASecretValue(word) && !knownHere(word, known) ? `${before}${name}${MARK}${tail}` : all;
     }));
   }).join('');
 }
@@ -238,7 +253,7 @@ function rightAfterTyped(sentence, known) {
 }
 
 function typedValues(sentence, known) {
-  const isKnown = (word) => Boolean(known && known.has(word));
+  const isKnown = (word) => knownHere(word, known);
   const out = rightAfterTyped(sentence, known);
   if (!SAYS_TYPED.test(out)) return out;
   return out.replace(new RegExp(`(^|[^A-Za-z0-9_\\/.-])${A_WORD}`, 'g'), (all, before, found) => {
