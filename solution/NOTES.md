@@ -319,3 +319,13 @@ Changes made in the review round (each with a test that failed first):
     files were not changed, and names `/precedent:rules`. "First" means no rule file
     existed when the session started, so a project with nothing to track is told again
     until its first rule is kept.
+44. **`precedent check` holds what is staged, or any diff, against the rules, outside
+    Claude.** A rule that bans changing a folder is broken by any change there; a rule
+    recognised by text, by an added line with that text; a rule recognised by a command,
+    by that command added to a script, a Makefile, a package.json script or a CI
+    workflow. It prints the rule, its why and who said it, and exits 1. It writes
+    nothing: no counter, no status. A rule whose end condition is met is not held against
+    anyone. `precedent install-git-hook` makes it a pre-commit hook, only on request (the
+    plugin never approves that command for Claude by itself), and never over an existing
+    hook: then it prints the line to add. A teammate without Claude needs Node and a copy
+    of the plugin folder to run either.

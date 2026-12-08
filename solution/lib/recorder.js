@@ -4,9 +4,12 @@
 // what it cannot enforce or explain, rebuilds CLAUDE.md and the rules files, and prints
 // what it did so Claude can read it back.
 
+const fs = require('fs');
 const path = require('path');
 const record = require('./record');
-const { projectRoot, today, stamp, isTracked, relative } = require('./project');
+const { projectRoot, today, stamp, isTracked, relative, git } = require('./project');
+const { safeWrite } = require('./safe-write');
+const check = require('./check');
 const glob = require('./glob');
 const { scrubberFor } = require('./scrub');
 const { regenerate } = require('./generate');
@@ -24,6 +27,8 @@ const FLAGS = {
     'project-wide': true },
   remember: {},
   rules: {},
+  check: { diff: 0 },
+  'install-git-hook': {},
   end: { reason: 0 },
   dismiss: {},
   forget: {},
@@ -56,6 +61,8 @@ const USAGE = `precedent: the project's memory, kept in .claude/memory/
   precedent forget <id>               delete a record
   precedent list [--all]              show the record (--all includes ended ones)
   precedent why <path>                the rules that apply to a file, and where each came from
+  precedent check [--diff <file>|-]   hold what is staged (or a diff) against the rules; fails when one is broken
+  precedent install-git-hook          run that check before every commit (never installed by itself)
 `;
 
 class Problem extends Error {}
@@ -333,6 +340,46 @@ function cmdWhy(root, flags, rest, cwd) {
   return [head, ...here.map(line), ...(everywhere.length ? ['  For the whole project:', ...everywhere.map(line)] : [])].join('\n');
 }
 
+// Holds what is staged, or a diff, against the rules. Fails (code 1) when a rule is broken.
+function cmdCheck(root, flags, rest, cwd) {
+  let diff;
+  let what = 'the staged changes';
+  if (flags.diff !== undefined) {
+    what = 'the diff';
+    try { diff = fs.readFileSync(flags.diff === '-' ? 0 : path.resolve(cwd || process.cwd(), flags.diff), 'utf8'); } catch { throw new Problem(`cannot read the diff "${flags.diff}"`); }
+  } else {
+    diff = check.stagedDiff(root);
+    if (diff === null) throw new Problem('this is not a git checkout, so nothing is staged. Give a diff instead: precedent check --diff <file>');
+  }
+  const files = check.parseDiff(diff);
+  if (!files.length) return flags.diff !== undefined ? 'the diff changes no file, so there is nothing to check' : 'nothing is staged, so there is nothing to check';
+  const result = check.report(files, root, what);
+  return { code: result.ok ? 0 : 1, text: result.text };
+}
+
+// Makes `precedent check` a pre-commit hook of this checkout. Only ever on request, and
+// never over a hook the project already has.
+function cmdInstallGitHook(root) {
+  const { RECORDER } = require('./context');
+  const hooks = git(root, ['rev-parse', '--git-path', 'hooks']);
+  if (!hooks) throw new Problem('this is not a git checkout, so there is no pre-commit hook to install');
+  const file = path.resolve(root, hooks, 'pre-commit');
+  const line = `node "${RECORDER}" check || exit 1`;
+  let existing = null;
+  try { existing = fs.readFileSync(file, 'utf8'); } catch { /* no hook yet */ }
+  if (existing !== null && existing.includes(`"${RECORDER}" check`)) return `already installed: ${file} runs the check before every commit`;
+  if (existing !== null) {
+    return [`this checkout already has a pre-commit hook (${file}); it was left as it is.`,
+      'To check the rules before every commit, add this line to it:', `  ${line}`].join('\n');
+  }
+  safeWrite(file, ['#!/bin/sh', '# Installed by `precedent install-git-hook`: before every commit, what is staged is held against',
+    '# the rules in .claude/memory/. Delete this file to turn it off.',
+    `if command -v node >/dev/null 2>&1 && [ -f "${RECORDER}" ]; then`, `  ${line}`, 'fi', ''].join('\n'), root);
+  fs.chmodSync(file, 0o755);
+  return [`installed ${file}`, '  before every commit, `precedent check` holds what is staged against the rules in .claude/memory/',
+    '  a commit that breaks one is refused, with the rule, its why and who said it; delete the file to turn it off'].join('\n');
+}
+
 // Runs one command. Returns { code, text }.
 function run(argv, cwd) {
   try {
@@ -340,10 +387,11 @@ function run(argv, cwd) {
     if (command === 'help') return { code: 0, text: USAGE };
     const root = projectRoot(cwd);
     const handler = { record: cmdRecord, remember: cmdRemember, rules: cmdRules, end: cmdEnd, dismiss: cmdDismiss, forget: cmdForget,
-      list: cmdList, why: cmdWhy }[command];
-    const text = handler(root, flags, rest, cwd);
+      list: cmdList, why: cmdWhy, check: cmdCheck, 'install-git-hook': cmdInstallGitHook }[command];
+    const answer = handler(root, flags, rest, cwd);
     refreshChanged(); // the one-page INDEX.md follows every change
-    return { code: 0, text: 'precedent: ' + text };
+    if (typeof answer === 'object') return { code: answer.code, text: 'precedent: ' + answer.text };
+    return { code: 0, text: 'precedent: ' + answer };
   } catch (error) {
     if (error instanceof Problem) return { code: 1, text: 'precedent: ' + error.message };
     return { code: 1, text: 'precedent: failed: ' + (error && error.message) };

@@ -51,6 +51,8 @@ function isRecorderCommand(command) {
   // What follows `remember` is the rule in words; the shell has nothing to act on in it
   // (shellWords made sure of that), so any words are fine.
   if (name === 'remember') return true;
+  // Installing a git hook is the person's decision: the normal permission rules decide.
+  if (name === 'install-git-hook') return false;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (!arg.startsWith('--')) {
