@@ -474,3 +474,12 @@ Changes made in the review round (each with a test that failed first):
 59. **A line of the project's own is rewritten to a new path only for a committed move.**
     For a move that is not committed the rule says "moved to X" and the line stays; when
     the move is undone, the rule counts again and the file was never touched.
+60. **The parts of a URL value are secrets on their own.** From every value in the
+    project's `.env` files and in the process's environment: the password in
+    `scheme://user:pass@host` (and the user when it is longer than three characters and
+    not an everyday account name such as admin or app), the key of a DSN
+    (`https://<key>@host`), the value of a query parameter of a URL named like a secret,
+    each also in its percent-decoded form, and the second half of a bare `user:pass`
+    pair. The pair rule applies to `.env` files, and in the environment only under a name
+    that says so (AUTH, CRED, LOGIN, BASIC): on this machine it otherwise took a
+    timestamp and a list of text-encoding flags for credentials.

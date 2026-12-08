@@ -182,6 +182,41 @@ function findEnvFiles(projectDir) {
 const EVERYDAY_VALUES = new Set(['production', 'development', 'localhost', 'postgresql', 'memcached', 'undefined', 'anonymous',
   'testing', 'staging', 'preview', 'sandbox', 'verbose', 'enabled', 'disabled', 'default', 'database', 'filesystem']);
 
+// A value that is a URL or a connection string holds secrets in its parts. Each of these
+// is a secret on its own, apart from the value as a whole:
+//   - the password in scheme://user:pass@host, and the user when it is longer than three
+//     characters and not an everyday account name (removing "admin" would damage rules);
+//   - the key of a DSN, https://<key>@host;
+//   - the value of a query parameter named like a secret (token, key, secret, sig, ...);
+//   - the second half of a bare user:pass pair (only where the caller says the value may
+//     be one: a timestamp or a list of flags also has a colon in it).
+const EVERYDAY_USERS = new Set(['admin', 'administrator', 'root', 'user', 'users', 'postgres', 'postgresql', 'mysql', 'mariadb', 'redis', 'mongo',
+  'mongodb', 'rabbit', 'rabbitmq', 'guest', 'default', 'ubuntu', 'debian', 'service', 'www-data', 'dev', 'prod', 'staging', 'local',
+  'localhost', 'anonymous', 'git', 'ssh', 'ftp', 'mail', 'support', 'info', 'noreply', 'system', 'master', 'main', 'test', 'tests',
+  'demo', 'example', 'api', 'app', 'web', 'worker', 'backend', 'frontend', 'server', 'client', 'reporting', 'readonly', 'reader', 'writer',
+  'cache', 'queue', 'database', 'broker', 'search', 'storage', 'proxy', 'gateway']);
+function secretParts(value, { mayBeAPair = false } = {}) {
+  const parts = [];
+  const add = (part) => {
+    if (!part) return;
+    parts.push(part);
+    // As it is written in a URL, and as it really is.
+    try { const plain = decodeURIComponent(part); if (plain !== part) parts.push(plain); } catch { /* not percent-encoded */ }
+  };
+  const user = (name) => { if (name.length > 3 && !EVERYDAY_USERS.has(name.toLowerCase())) add(name); };
+  for (const m of String(value).matchAll(/[a-z][a-z0-9+.-]*:\/\/([^\/\s:@]+)(?::([^\/\s@]*))?@/gi)) {
+    if (m[2] === undefined) add(m[1]); // a DSN: the key stands where the user would
+    else { add(m[2]); user(m[1]); }
+  }
+  // The query string of a URL only: `;key=value` also stands in many things that are not URLs.
+  const query = /^[a-z][a-z0-9+.-]*:\/\/[^\s?#]*\?([^\s#]+)/i.exec(String(value));
+  if (query) for (const m of `&${query[1]}`.matchAll(/&([\w.-]*(?:token|key|secret|sig|signature|password|passwd|pwd|auth)[\w.-]*)=([^&#\s]+)/gi)) add(m[2]);
+  // user:pass, one colon, the second half not a number: "reporting:MintTea55", not "db:5432" or "10:30".
+  const pair = mayBeAPair ? String(value).match(/^([A-Za-z][\w.@-]{1,40}):([^\s:@\/\\]{4,})$/) : null;
+  if (pair && !/^\d+$/.test(pair[2]) && !/^\d{4}-\d{2}-\d{2}/.test(pair[1])) { add(pair[2]); user(pair[1]); }
+  return parts;
+}
+
 const fromEnvFiles = new Map(); // one read of the .env files per project and process
 
 function envFileSecrets(projectDir) {
@@ -205,6 +240,7 @@ function envFileSecrets(projectDir) {
     } catch { continue; }
     for (const [name, value] of parseEnvFile(text)) {
       if (!value) continue;
+      for (const part of secretParts(value, { mayBeAPair: true })) values.add(part);
       // Under a name that says it is a secret, every value counts, however short.
       if (SECRET_NAME_IN_ENV_FILE.test(name)) values.add(value);
       // Other long values too, except the few words that every .env file holds and
@@ -221,7 +257,12 @@ function envFileSecrets(projectDir) {
 function knownSecrets(projectDir, env) {
   const values = new Set(projectDir ? envFileSecrets(projectDir) : []);
   for (const [name, value] of Object.entries(env || {})) {
-    if (SECRET_NAME.test(name) && value && value.length >= 6) values.add(value);
+    if (!value) continue;
+    if (SECRET_NAME.test(name) && value.length >= 6) values.add(value);
+    // A URL with credentials in it, whatever the variable is called: the whole and its parts.
+    const parts = secretParts(value, { mayBeAPair: /AUTH|CRED|LOGIN|USERPASS|BASIC/i.test(name) });
+    if (parts.length) values.add(value);
+    for (const part of parts) values.add(part);
   }
   // Longest first, so a secret that contains another one goes as a whole.
   return [...values].sort((a, b) => b.length - a.length);
