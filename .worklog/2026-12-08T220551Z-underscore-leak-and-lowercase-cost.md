@@ -1,12 +1,14 @@
-# One more leak (Granite_Moss_3), and an attempt at the lowercase rule's cost
+# One more leak (a passphrase joined by underscores), and an attempt at the lowercase rule's cost
 
 **Their words:**
 
-> One last secret leak on 60d7d93, fix only this: "Rule: the SFTP login is deploy@files.acme.test with Granite_Moss_3, never paste it in tickets." keeps Granite_Moss_3. In a sentence with a secret context word (login, creds, password…), an underscore token with capitals and a digit counts as a secret unless that exact token appears in the project's files, the same "unless the project knows it" rule used for lowercase passphrases. Add it as a fast test that fails first, plus a test that a real identifier from the project (e.g. User_Service_2 defined in a source file) survives in such a sentence. Keep all tests green, run ./check, commit.
+> One last secret leak on 60d7d93, fix only this: "Rule: the SFTP login is [removed] with [removed], never paste it in tickets." keeps [removed]. In a sentence with a secret context word (login, creds, password…), an underscore token with capitals and a digit counts as a secret unless that exact token appears in the project's files, the same "unless the project knows it" rule used for lowercase passphrases. Add it as a fast test that fails first, plus a test that a real identifier from the project (e.g. User_Service_2 defined in a source file) survives in such a sentence. Keep all tests green, run ./check, commit.
 >
 > also attempt to fix the defect about the lower-case rule
 
 **What I did:**
+
+(In their words above I replaced the account address and the passphrase of their example with `[removed]`, as the log's rule asks. I first committed this entry with both written out; `./check` warned about the address, and I corrected the entry in the same reply.)
 
 The leak:
 
