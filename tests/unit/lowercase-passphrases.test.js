@@ -180,3 +180,42 @@ test('a branch named as the end of a rule is kept though it does not exist yet',
     assert.ok(other.rule.includes('lychee-pay-3'), other.rule);
   } finally { removeFixture(project); removeSession(session); }
 });
+
+// The fields the hooks enforce with. A name the project has stays in the pattern and the
+// command is stopped; a name it does not have is removed from the pattern, and a pattern
+// that lost a part matches nothing: the rule stops enforcing, it never stops something else.
+test('a lowercase name in a banned command: known it blocks, unknown it never misfires', () => {
+  const decision = (r) => (r.json && r.json.hookSpecificOutput && r.json.hookSpecificOutput.permissionDecision) || 'none';
+  const play = (files) => {
+    const project = makeProject(files);
+    const session = newSession();
+    try {
+      const out = runPrecedent(project, ['record', '--rule', 'Never run `npm run kiwi-seed-2` here.', '--why', 'it wipes the staging data',
+        '--source', 'never run npm run kiwi-seed-2 here', '--said-by', 'user', '--kind', 'prohibition', '--enforce', 'block', '--tools', 'Bash',
+        '--command-regex', '(^|[;&|]\\s*)npm\\s+run\\s+kiwi-seed-2(\\s|$)']);
+      assert.strictEqual(out.code, 0, out.out);
+      const bash = (command) => decision(runHook('PreToolUse', recordedInput('pre-bash', { project, session, change: { tool_input: { command } } })));
+      return { rec: record.readAll(project)[0], seed: bash('npm run kiwi-seed-2'), other: bash('npm run d'), build: bash('npm run build') };
+    } finally { removeFixture(project); removeSession(session); }
+  };
+  const known = play({ 'package.json': '{ "name": "shop", "scripts": { "kiwi-seed-2": "node seed.js" } }\n' });
+  assert.ok(known.rec.trigger.command_regex.includes('kiwi-seed-2') && known.rec.rule.includes('kiwi-seed-2'), JSON.stringify(known.rec.trigger));
+  assert.deepStrictEqual([known.seed, known.other, known.build], ['deny', 'none', 'none']);
+  const unknown = play({ 'package.json': '{ "name": "shop", "scripts": { "build": "tsc" } }\n' });
+  assert.deepStrictEqual([unknown.seed, unknown.other, unknown.build], ['none', 'none', 'none'], JSON.stringify(unknown.rec.trigger));
+});
+
+test('a lesson about a script the project has keeps the script in its pattern', () => {
+  const project = makeProject({ 'package.json': '{ "name": "shop", "scripts": { "lychee-lint-3": "eslint ." } }\n' });
+  const sessions = [newSession(), newSession()];
+  const hook = (session, event, name, change) => runHook(event, recordedInput(name, { project, session, change }));
+  try {
+    hook(sessions[0], 'PostToolUseFailure', 'post-bash-failure', { tool_input: { command: 'npm run lychee-lint-3' }, error: 'Exit code 1\nERR_WRONG_PACKAGE_MANAGER: this project uses pnpm' });
+    hook(sessions[0], 'PostToolUse', 'post-bash', { tool_input: { command: 'pnpm run lychee-lint-3' }, tool_response: { stdout: 'ok', stderr: '', interrupted: false } });
+    hook(sessions[0], 'Stop', 'stop', {});
+    const lesson = record.readAll(project).find((r) => /pnpm run lychee-lint-3/.test(r.rule));
+    assert.ok(lesson, JSON.stringify(record.readAll(project).map((r) => r.rule)));
+    const again = hook(sessions[1], 'PreToolUse', 'pre-bash', { tool_input: { command: 'npm run lychee-lint-3' } });
+    assert.strictEqual(again.json.hookSpecificOutput.permissionDecision, 'deny');
+  } finally { removeFixture(project); sessions.forEach(removeSession); }
+});

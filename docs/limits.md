@@ -105,7 +105,8 @@ whole list.
   or a word of the project's names, or the name itself stands in the project (a file, a
   branch, a tag, a line of a file). The cost: "always run kiwi-sync-2 first" becomes
   "always run [removed] first" when no `kiwi-sync-2` exists yet. Say it again once it
-  exists and it is kept. The other way round: a passphrase made only of such words
+  exists and it is kept. A command pattern that lost such a name matches nothing: the
+  rule is still shown, but it no longer blocks, and it never blocks another command. The other way round: a passphrase made only of such words
   (`prod-backup-2026`), or one that already stands in a project file on a line that does
   not name a secret, is kept unless the sentence says what it is.
 - **A secret by its shape goes even where it is not one**: a word of ten or more

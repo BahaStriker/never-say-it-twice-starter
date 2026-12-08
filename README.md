@@ -28,7 +28,7 @@ and no dependencies. A test reads the plugin's source and fails if it uses a net
    date arrives, a file appears or goes, or a tag exists; that is checked against the
    project before the rule is used. When the code a rule names is renamed, git's rename is
    followed; when it is gone, the rule is flagged, not enforced.
-5. **Measured, not claimed.** 256 fast tests; 36 labelled sentences for what is and is not
+5. **Measured, not claimed.** 258 fast tests; 36 labelled sentences for what is and is not
    a rule; a public Python repo on which all six jobs were shown and fourteen faults were
    found and fixed. The misses are written down too: [docs/evidence.md](docs/evidence.md).
 6. **The rules hold outside Claude.** `precedent check` holds what is staged against the
@@ -174,7 +174,7 @@ A secret in anything the plugin keeps would be worse than keeping nothing.
   short hashes are kept.
 - A secret said in words is removed in three ways. By its place: the parts of `.env` values (the password, user and key inside a URL), credentials in URLs and pasted commands, webhook and invite links, what was typed at a prompt. By the sentence: when it speaks of a password, a login, a code, a webhook or an auth header, in English or a dozen other languages, every value-like word in it goes. By its shape alone: generated tokens, passwords with a symbol in them, long hex runs, codes in groups. And a passphrase written all in lower case (`quiet-otter-41-lamp`), which looks like a branch name, goes unless the project knows it: its words are everyday tech words or words of the project's names, or the name itself is a file, a branch, a tag or stands in a file.
 - A last check re-reads the final text, the file name and the id before anything is written, and what was removed once is removed again later (only hashes of it are kept).
-- Five blind rounds on secrets only, 30 prompts each by five fresh writers. As first met: secrets kept 6 of 19, 4 of 20, 6 of 20, 5 of 20 and 5 of 20; ordinary sentences damaged 0 of 11, then 2, 0, 2 and 1 of 10. The fifth figure is the one to go by: that set was scored once, before anything was changed for it. A sixth set, lowercase passphrases only, after that rule was built: 0 of 20 kept; 9 of 10 ordinary sentences lost a name in a project that has none of the names, 1 of 10 in a project that has them.
+- Six blind rounds on secrets only, 30 prompts each by six fresh writers. The first five, as first met: secrets kept 6 of 19, 4 of 20, 6 of 20, 5 of 20 and 5 of 20; ordinary sentences damaged 0 of 11, then 2, 0, 2 and 1 of 10. The fifth figure is the one to go by: that set was scored once, before anything was changed for it. A sixth set, lowercase passphrases only, after that rule was built: 0 of 20 kept; 9 of 10 ordinary sentences lost a name in a project that has none of the names, 1 of 10 in a project that has them.
 
 Not caught: a short code with no word next to it that this plugin knows, a lowercase
 passphrase joined by dots, a plain word used as a password and said without quotes ("the
@@ -187,7 +187,7 @@ it exists. More in [docs/limits.md](docs/limits.md).
 
 | What | Result |
 |---|---|
-| Fast tests (`tests/run`), no model calls | 256 pass |
+| Fast tests (`tests/run`), no model calls | 258 pass |
 | Seven real-session scenarios, three tries in a row, `sonnet` (`claude-sonnet-5-5`), commit `04511fd` | 21 of 21 pass |
 | The same on Claude Code's default model at the time (`claude-fable-5-2`) | 21 of 21 pass |
 | The same seven scenarios once more after the independent check, commit `f0d7e78` (`sonnet`) | 7 of 7 pass |

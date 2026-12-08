@@ -64,7 +64,7 @@ function commandsOn(text) {
   return found.map((c) => c.replace(/\\"/g, '"'));
 }
 
-const matches = (regex, text) => { try { return new RegExp(regex).test(text); } catch { return false; } };
+const matches = (regex, text) => { if (/\[removed\\?\]/.test(String(regex))) return false; try { return new RegExp(regex).test(text); } catch { return false; } };
 const inForce = (rec, root) => rec.status === 'active' && !rec.ends_when.some((p) => conditions.endReason(p, root)) && !conditions.staleReason(rec, root);
 
 // { broken: [{ rec, by: [text] }], apply: [rec] } for the files of a diff.

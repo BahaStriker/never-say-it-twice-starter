@@ -47,7 +47,12 @@ function pathsInCommand(command, cwd, root) {
 // instead, and Claude decides whether the edit goes against it.
 const breaksByBeingThere = (rec) => rec.kind === 'prohibition' && bansChanging(rec);
 
+// A pattern that lost a part to the scrubber matches nothing. ("[removed]" left in a
+// regular expression would be read as "one of the letters r, e, m, o, v, d" and stop
+// commands the rule never meant.) The rule then no longer enforces; it never misfires.
+const lostAPart = (regex) => /\[removed\\?\]/.test(String(regex));
 function test(regex, text) {
+  if (lostAPart(regex)) return false;
   try { return new RegExp(regex).test(text); } catch { return false; }
 }
 
@@ -108,4 +113,4 @@ function touches(rec, input, root) {
   return null;
 }
 
-module.exports = { touches, pathsInCommand, breaksByBeingThere, CHANGES_FILES };
+module.exports = { touches, pathsInCommand, breaksByBeingThere, CHANGES_FILES, lostAPart };

@@ -294,7 +294,7 @@ const taskOf = (command) => TASK_OF[familyOf(command)] || null;
 // it knows to fail. (Claude may reword a lesson into "do not run `a`; run `b`".)
 function recommended(rec) {
   const pattern = rec.trigger && rec.trigger.command_regex;
-  const fails = (command) => { try { return Boolean(pattern) && new RegExp(pattern).test(command); } catch { return false; } };
+  const fails = (command) => { try { return Boolean(pattern) && !/\[removed\\?\]/.test(pattern) && new RegExp(pattern).test(command); } catch { return false; } };
   return [...String(rec.rule).matchAll(/`([^`]+)`/g)].map((m) => m[1]).find((command) => !fails(command)) || '';
 }
 // Is this command line the recommended command, give or take what only changes its output?

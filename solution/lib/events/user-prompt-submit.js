@@ -49,7 +49,7 @@ function isAbout(rec, prompt, promptPaths) {
   }
   const regex = rec.trigger && rec.trigger.command_regex;
   if (regex) {
-    try { if (new RegExp(regex).test(prompt)) return true; } catch { /* a bad regex matches nothing */ }
+    try { if (!/\[removed\\?\]/.test(regex) && new RegExp(regex).test(prompt)) return true; } catch { /* a bad regex matches nothing */ }
   }
   return false;
 }

@@ -599,3 +599,11 @@ Changes made in the review round (each with a test that failed first):
     Left alone on purpose: words joined by dots (host names, file names, settings).
     The cost: a name with a number that the project does not have yet, made of words
     that are not everyday tech words, is removed ("always run [removed] first").
+71. **A pattern that lost a part matches nothing.** Found while checking note 70 through
+    the hooks: a name removed from a `command_regex` leaves "[removed]", which a regular
+    expression reads as "one of the letters r, e, m, o, v, d", so `npm run d` was stopped
+    by a rule about another command. Every place that turns a stored pattern into a
+    regular expression (`match.js`, `check.js`, `lessons.js`, the prompt hook) now treats
+    a pattern with the mark in it as matching nothing. The rule stops enforcing, which is
+    the stated cost of an unknown name; it never misfires. With a name the project has,
+    the pattern keeps the name and the command is stopped (both are tests).
