@@ -78,3 +78,15 @@ test('through the prompt hook: the rule is written down with the name, a passphr
     assert.ok(!JSON.stringify(all).includes(phrase));
   } finally { removeFixture(project); removeSession(session); }
 });
+
+// Found in review: the kind does not make a name in a sentence that speaks of a secret,
+// or in one where a person typed something. There a word of that shape is what the
+// sentence is about, however it is written.
+test('in a sentence about a secret the kind does not make a name', () => {
+  const said = {
+    [`the staging login is admin with ${join('test_falcon', '_22_drift')}`]: 'the staging login is admin with [removed]',
+    [`my sudo password on the build box ${join('cactus_violin', '44_marble')}, use it if the installer stops`]: 'my sudo password on the build box [removed], use it if the installer stops',
+    [`at the prompt I typed ${join('test_otter', '_41_lamp')} and it let me in`]: 'at the prompt I typed [removed] and it let me in',
+  };
+  for (const [text, expected] of Object.entries(said)) assert.strictEqual(clean(text), expected, text);
+});

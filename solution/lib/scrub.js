@@ -180,12 +180,22 @@ function looksLikeASecretValue(word) {
 // it is a file or a folder, or it stands in one of the project's files on a line that
 // does not name a secret. The same "unless the project knows it" as for a passphrase in
 // lower case (see phraseIsKnown); a word the project does not have is a value.
+// Written all in capitals it is how variables are named (DB_PASSWORD_2), and a passphrase
+// can be written that way too (GRANITE_MOSS_3): the project decides here as well. A
+// variable's name is known where the code reads it, where a config refers to it, and on
+// the left of "=" in the project's env files (only the names are read there). And it is a
+// name by the way it is written: $NAME, ${NAME}, NAME=.
 const AN_IDENTIFIER = /^[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+$/;
+const IN_CAPITALS = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/;
+const inCapitalsWithADigit = (word) => IN_CAPITALS.test(word) && /\d/.test(word);
 function knownHere(word, known) {
   if (!known) return false;
   if (known.has(word)) return true;
   if (!AN_IDENTIFIER.test(word) || !known.projectDir) return false;
-  try { return namesOf(known.projectDir).whole.has(word) || standsInAFile(known.projectDir, word); } catch { return false; }
+  try {
+    const dir = known.projectDir;
+    return namesOf(dir).whole.has(word) || envNamesOf(dir).has(word) || standsInAFile(dir, word);
+  } catch { return false; }
 }
 
 function valuesInSentencesAboutASecret(text, known) {
@@ -211,7 +221,9 @@ function valuesInSentencesAboutASecret(text, known) {
       const assigned = whole.match(/^([A-Za-z_][A-Za-z0-9_]*=)(.*)$/);
       const name = assigned ? assigned[1] : '';
       const word = assigned ? assigned[2] : whole;
-      return looksLikeASecretValue(word) && !knownHere(word, known) ? `${before}${name}${MARK}${tail}` : all;
+      // (A reference is a name: $NAME, ${NAME}, {NAME}.)
+      const aValue = looksLikeASecretValue(word) || (inCapitalsWithADigit(word) && !/[${]/.test(before));
+      return aValue && !knownHere(word, known) ? `${before}${name}${MARK}${tail}` : all;
     }));
   }).join('');
 }
@@ -259,7 +271,8 @@ function typedValues(sentence, known) {
   return out.replace(new RegExp(`(^|[^A-Za-z0-9_\\/.-])${A_WORD}`, 'g'), (all, before, found) => {
     const tail = (found.match(/[!?]+$/) || [''])[0];
     const word = found.slice(0, found.length - tail.length);
-    return looksLikeASecretValue(word) && !isKnown(word) ? `${before}${MARK}${tail}` : all;
+    const aValue = looksLikeASecretValue(word) || (inCapitalsWithADigit(word) && !/[${]/.test(before));
+    return aValue && !isKnown(word) ? `${before}${MARK}${tail}` : all;
   });
 }
 
@@ -502,7 +515,7 @@ function walked(dir) {
 
 function projectKnowledge(dir) {
   if (projects.has(dir)) return projects.get(dir);
-  const knowledge = { names: null, texts: null, asked: new Map() };
+  const knowledge = { names: null, texts: null, envNames: null, asked: new Map() };
   projects.set(dir, knowledge);
   return knowledge;
 }
@@ -531,7 +544,20 @@ function namesOf(dir) {
   return knowledge.names;
 }
 
-// Does the word stand in one of the project's files, on a line that does not name a secret?
+// The names (never the values) on the left of "=" in the project's env files.
+function envNamesOf(dir) {
+  const knowledge = projectKnowledge(dir);
+  if (!knowledge.envNames) {
+    knowledge.envNames = new Set();
+    for (const file of findEnvFiles(dir)) {
+      try { for (const [name] of parseEnvFile(fs.readFileSync(file, 'utf8'))) knowledge.envNames.add(name); } catch { /* unreadable: knows nothing */ }
+    }
+  }
+  return knowledge.envNames;
+}
+
+// Does the word stand in one of the project's files, on a line that does not name a
+// secret? Or as a reference, which is a name on any line: $WORD, ${WORD}, env.WORD.
 function standsInAFile(dir, word) {
   const knowledge = projectKnowledge(dir);
   if (knowledge.asked.has(word)) return knowledge.asked.get(word);
@@ -559,7 +585,7 @@ function standsInAFile(dir, word) {
       const after = text[at + word.length] || ' ';
       if (/[A-Za-z0-9_-]/.test(before) || /[A-Za-z0-9_-]/.test(after)) continue;
       const line = text.slice(text.lastIndexOf('\n', at) + 1, (text.indexOf('\n', at) + 1 || text.length + 1) - 1);
-      if (!NAMES_A_SECRET_ON_THE_LINE.test(line.split(word).join(' '))) found = true;
+      if (/[${.]/.test(before) || !NAMES_A_SECRET_ON_THE_LINE.test(line.split(word).join(' '))) found = true;
     }
     if (found) break;
   }
@@ -593,7 +619,8 @@ function phraseIsKnown(word, known) {
 //   - or it is written the way tests are named: test_...
 // It is then a name everywhere in that text: a rule that says "never run `npm run X`"
 // keeps X in its pattern too. Not a kind: "key", "pass", "account", "user", "network",
-// and nothing joined by "is" ("the database is X" may follow "the password for").
+// and nothing joined by "is" ("the database is X" may follow "the password for"). And
+// none of this in a sentence that speaks of a secret or of something a person typed.
 const KINDS = ['branch', 'tag', 'release', 'host', 'hostname', 'server', 'machine', 'box', 'vm', 'instance', 'cluster', 'namespace', 'container',
   'image', 'pod', 'service', 'queue', 'topic', 'stream', 'bucket', 'database', 'db', 'table', 'schema', 'collection', 'flag', 'script', 'job',
   'pipeline', 'workflow', 'package', 'module', 'library', 'plugin', 'repo', 'repository', 'environment', 'env', 'region', 'zone', 'suite',
@@ -609,14 +636,19 @@ const A_PHRASE_IN_TEXT = /(^|[^A-Za-z0-9_\/.-])([a-z0-9]+(?:[-_][a-z0-9]+){2,})(
 
 function namesSaidWithTheirKind(text) {
   const names = new Set();
-  const whole = String(text || '');
-  for (const m of whole.matchAll(A_PHRASE_IN_TEXT)) {
-    const word = m[2];
-    if (!isALowercasePhrase(word)) continue;
-    const at = m.index + m[1].length;
-    const lead = whole.slice(Math.max(0, at - 48), at);
-    const tail = whole.slice(at + word.length, at + word.length + 32);
-    if (NAMED_LIKE_A_TEST.test(word) || KIND_BEFORE.test(lead) || COMMAND_BEFORE.test(lead) || KIND_AFTER.test(tail)) names.add(word);
+  for (const sentence of String(text || '').split(/(?<=[.!?]\s)|(?<=\n)/)) {
+    // Not in a sentence that speaks of a secret, and not where a person typed something:
+    // there a word of this shape is what the sentence is about, however it is written
+    // ("the login is admin with test_falcon_22_drift").
+    if (aboutASecret(sentence) || SAYS_TYPED.test(sentence)) continue;
+    for (const m of sentence.matchAll(A_PHRASE_IN_TEXT)) {
+      const word = m[2];
+      if (!isALowercasePhrase(word)) continue;
+      const at = m.index + m[1].length;
+      const lead = sentence.slice(Math.max(0, at - 48), at);
+      const tail = sentence.slice(at + word.length, at + word.length + 32);
+      if (NAMED_LIKE_A_TEST.test(word) || KIND_BEFORE.test(lead) || COMMAND_BEFORE.test(lead) || KIND_AFTER.test(tail)) names.add(word);
+    }
   }
   return names;
 }
@@ -891,7 +923,7 @@ function projectWords(projectDir) {
       let text = '';
       try { text = fs.readFileSync(path.join(dir, name), 'utf8'); } catch { continue; }
       for (const m of text.matchAll(/[A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,}/g)) {
-        if (looksLikeASecretValue(m[0]) || isALowercasePhrase(m[0])) words.add(m[0]);
+        if (looksLikeASecretValue(m[0]) || isALowercasePhrase(m[0]) || inCapitalsWithADigit(m[0])) words.add(m[0]);
       }
       for (const part of wordsIn(text)) words.parts.add(part);
     }

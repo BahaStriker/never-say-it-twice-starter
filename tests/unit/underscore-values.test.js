@@ -13,7 +13,7 @@ const path = require('path');
 
 const record = require('../../solution/lib/record');
 const { scrub, scrubberFor } = require('../../solution/lib/scrub');
-const { recordedInput, runHook, newSession, removeSession, sessionStateDir } = require('../helpers/run-hook');
+const { recordedInput, runHook, runPrecedent, newSession, removeSession, sessionStateDir } = require('../helpers/run-hook');
 const { makeProject, removeFixture } = require('../helpers/fixture');
 
 const join = (...parts) => parts.join('');
@@ -43,7 +43,10 @@ test('the reported sentence through the hooks: the passphrase is in no file, no 
     const said = runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session, change: { prompt: SAID } }));
     const stopped = runHook('Stop', recordedInput('stop', { project, session }));
     const next = runHook('SessionStart', recordedInput('session-start', { project, session: newSession() }));
-    const all = [everything(project), everything(sessionStateDir(session)), said.stdout, stopped.stdout, next.stdout].join('\n');
+    // Claude completing the record in other words, without the word that told what it is.
+    const reworded = runPrecedent(project, ['record', '--rule', `Never paste ${PHRASE} in tickets.`, '--why', 'tickets are read by contractors',
+      '--source', `never paste ${PHRASE} in tickets`, '--said-by', 'user', '--kind', 'decision']);
+    const all = [everything(project), everything(sessionStateDir(session)), said.stdout, stopped.stdout, next.stdout, reworded.out].join('\n');
     assert.ok(!all.includes(PHRASE), all);
     assert.ok(record.readAll(project).length >= 1, 'the rule itself is written down');
   } finally { removeFixture(project); removeSession(session); }
@@ -86,10 +89,33 @@ test('an identifier the project defines stays in such a sentence', () => {
 test('names that are not such words stay, with no project to ask', () => {
   for (const text of [
     'The login handler is in RateLimiter2 and SessionStore2.',
-    'Read the password from DB_PASSWORD_2 and AUTH0_CLIENT_SECRET, never from the code.',
+    'Never echo $DB_PASSWORD_2 or ${AUTH0_CLIENT_SECRET} in the CI logs.',
+    'Before you log in, set API_TOKEN_V2= in the shell and read it with process.env.API_TOKEN_V2.',
     'The token is checked in step_2 of the login flow, see Phase_2 in the docs.',
     'Never use port 3000 in tests.',
     'Log in with the admin account only through SSO.',
     'Never edit src/legacy/v2_helpers.py.',
   ]) assert.strictEqual(scrub(text, []), text);
+});
+
+// As asked: capitals and a digit. A word written all in capitals goes the same way, and
+// the names of the project's variables stay: where the code reads them, where a config
+// refers to them, and on the left of "=" in its env files.
+test('a word all in capitals goes too, and a variable the project has stays', () => {
+  const loud = join('GRANITE', '_MOSS', '_3');
+  assert.strictEqual(scrub(`the SFTP login is deploy with ${loud}, never paste it in tickets`, []), 'the SFTP login is deploy with [removed], never paste it in tickets');
+  const project = makeProject({
+    'README.md': '# Shop\n',
+    '.env.example': 'DB_PASSWORD_2=\nPORT=3000\n',
+    'src/auth.js': 'const secret = process.env.AUTH0_CLIENT_SECRET;\nmodule.exports = { secret };\n',
+    'config/mail.yml': 'smtp:\n  password: ${SMTP_PASS_2}\n',
+  });
+  try {
+    const here = scrubberFor(project);
+    for (const text of [
+      'Read the password from DB_PASSWORD_2 and AUTH0_CLIENT_SECRET, never from the code.',
+      'The mail login uses SMTP_PASS_2, set it in the vault.',
+    ]) assert.strictEqual(here(text), text);
+    assert.strictEqual(here(`the login for the reports box is deploy with ${loud}`), 'the login for the reports box is deploy with [removed]');
+  } finally { removeFixture(project); }
 });
