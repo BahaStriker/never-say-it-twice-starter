@@ -33,10 +33,10 @@ const SHAPES = [
   // JSON web tokens.
   [/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, MARK],
   // NAME=value, where the name says it is a secret.
-  [/\b([A-Za-z0-9_.-]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|DSN)[A-Za-z0-9_.-]*\s*=\s*)(["']?)[^\s"']{6,}\2/gi, '$1$2' + MARK + '$2'],
+  [/\b([A-Za-z0-9_.-]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|DSN)[A-Za-z0-9_.-]*\s*=\s*)(["']?)(?![$<{])[^\s"']{6,}\2/gi, '$1$2' + MARK + '$2'],
   // The same for names that are only a secret as a word of their own, with shorter values:
   // DB_PIN=4821, ROOT_PWD=abcd, BASIC_AUTH=..., X_CREDENTIAL=..., TLS_CERT=...
-  [/\b((?:[A-Za-z0-9]+[_.-])*(?:PIN|PWD|AUTH|CREDENTIALS?|CERT)(?:[_.-][A-Za-z0-9]+)*\s*=\s*)(["']?)[^\s"']{4,}\2/gi, '$1$2' + MARK + '$2'],
+  [/\b((?:[A-Za-z0-9]+[_.-])*(?:PIN|PWD|AUTH|CREDENTIALS?|CERT)(?:[_.-][A-Za-z0-9]+)*\s*=\s*)(["']?)(?![$<{])[^\s"']{4,}\2/gi, '$1$2' + MARK + '$2'],
   // "name": "value" in JSON or YAML, same idea.
   [/(["']?[A-Za-z0-9_.-]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|DSN)[A-Za-z0-9_.-]*["']?\s*:\s*)(["'])[^\s"']{6,}\2/gi, '$1$2' + MARK + '$2'],
 ];
@@ -52,7 +52,7 @@ const SECRET_WORD = '(?:pass(?:word|wd|phrase|code)s?|pin(?:\\s?code)?|tokens?|a
 // "key rotation", "token lifetime", "auth middleware": about the thing, not its value.
 const NOT_A_VALUE_NEXT = '(?!\\s+(?:algorithm|rotation|type|format|length|size|name|prefix|file|path|policy|store|manager|vault|field|column|header|middleware|flow|scheme|provider|server|service|endpoint|url|expiry|lifetime|ttl)\\b)';
 const A_VALUE = '(`[^`\\n]+`|"[^"\\n]+"|\'[^\'\\n]+\'|[^\\s,;"\'`]+)';
-const SAID_AFTER = new RegExp(`\\b(${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}(?:\\s+(?:for|of|to|on|in)\\s+(?:[\\w.-]+\\s+){0,3}?[\\w.-]+)?\\s*,?\\s*)((?:(?:it\\s+|that\\s+)?(?:is|was)\\s+|it'?s\\s+|=\\s*|:\\s*))${A_VALUE}( +[a-z]+)?`, 'gi');
+const SAID_AFTER = new RegExp(`\\b(${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}(?:\\s+(?:for|of|to|on|in)\\s+(?:[\\w.-]+\\s+){0,3}?[\\w.-]+)?(?:\\s+(?:there|here|now|currently|still|today))?\\s*,?\\s*)((?:(?:it\\s+|that\\s+)?(?:is|was)\\s+|it'?s\\s+|=\\s*|:\\s*))${A_VALUE}( +[a-z]+)?`, 'gi');
 const SAID_BEFORE = new RegExp(`(^|[\\s"'\`(])([^\\s,;"'\`]+)(\\s+as\\s+(?:(?:the|our|a|my)\\s+)?(?:[\\w-]+\\s+){0,2}${SECRET_WORD}\\b${NOT_A_VALUE_NEXT})`, 'gi');
 const UNITS = /^ +(?:ms|seconds?|secs?|minutes?|mins?|hours?|days?|weeks?|months?|years?|digits?|characters?|chars?|bytes?|bits?|times|percent|attempts?|tries|retries)$/i;
 
@@ -76,8 +76,12 @@ const aPhraseWithADigit = (word) => /\d/.test(word) && /[A-Za-z]/.test(word) && 
 //   - all capitals, eight characters or more, switching at least three times (4KP7-Q2ZM-88RA).
 const SPEAKS_OF_A_SECRET = new RegExp(`\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`, 'i');
 const switches = (word) => word.split('').filter((c, i) => i > 0 && /\d/.test(c) !== /\d/.test(word[i - 1])).length;
+const A_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const A_SHORT_HASH = /^[0-9a-f]{7,12}$/; // what git prints for a commit
+
 function looksMadeUp(word) {
   if (word.length < 6 || !/[A-Za-z]/.test(word) || !/\d/.test(word)) return false;
+  if (A_UUID.test(word) || A_SHORT_HASH.test(word)) return false;
   if (/[!@#$%^&*+=~]/.test(word)) return true;
   const plain = word.replace(/[-_]/g, '');
   if (/^[A-Z0-9_-]+$/.test(word)) return plain.length >= 8 && switches(plain) >= 3;
@@ -103,7 +107,7 @@ const SECRET_WORDS_ELSEWHERE = ['passwort', 'passwörter', 'kennwort', 'kennwör
   'segredo', 'credenciais', 'palavra-passe', 'chiave', 'chiavi', "parola d'ordine", 'segreto', 'credenziali', 'codice di accesso',
   'wachtwoord', 'wachtwoorden', 'sleutel', 'inloggegevens', 'toegangscode', 'hasło', 'hasła', 'haslo', 'klucz', 'sekret',
   'dane logowania', 'kod dostępu', 'lösenord', 'adgangskode', 'passord', 'salasana', 'heslo', 'jelszó', 'parolă', 'şifre', 'sifre',
-  'пароль', 'пароля', 'ключ', 'токен', 'секрет'];
+  'пароль', 'пароля', 'ключ', 'токен', 'секрет', 'codice', 'código', 'codigo', 'kod', 'kód', 'koodi'];
 const ABOUT_A_SECRET_ELSEWHERE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${SECRET_WORDS_ELSEWHERE.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
 const aboutASecret = (sentence) => ABOUT_A_SECRET.test(sentence) || ABOUT_A_SECRET_ELSEWHERE.test(sentence);
 
@@ -132,6 +136,8 @@ function looksLikeASecretValue(word) {
   if (!/[A-Za-z]/.test(word) || !/\d/.test(word)) return false;
   if (looksMadeUp(word)) return true;
   if (/^[a-z0-9_-]+$/.test(word) || /^[A-Z0-9_-]+$/.test(word)) return false;
+  // One digit, at the very end: RateLimiter2, SessionStore2. A class with a number, not a value.
+  if (/^[A-Za-z_-]+\d$/.test(word)) return false;
   const parts = word.split(/[-_]+/);
   if (parts.length > 1 && parts.every((part) => /^[A-Za-z]+$/.test(part) || /^\d+$/.test(part))) return parts.filter((part) => /^[A-Za-z]+$/.test(part)).length >= 2;
   const pieces = parts.flatMap((part) => part.split(/(?<=[a-z0-9])(?=[A-Z])/));
@@ -145,7 +151,9 @@ function valuesInSentencesAboutASecret(text, known) {
     if (!aboutASecret(sentence)) return typedValues(sentence, known);
     // A URL with a long random part in its path or query (a signed link, a hook of some
     // other service) goes as a whole.
-    const withoutSecretUrls = sentence.replace(/https?:\/\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, (url) => {
+    // (So does one that already lost a part: what is left of a secret URL says where it led.)
+    const withoutSecretUrls = sentence.replace(/https?:\/\/(?:\[removed\]|[^\s"'`<>)[\]])*(?:\[removed\]|[^\s"'`<>)[\].,;:!?])/gi, (url) => {
+      if (url.includes(MARK)) return MARK;
       const rest = url.replace(/^https?:\/\/[^\/?#]+/i, '');
       return rest.split(/[\/?&=#.:_-]+/).some((part) => part.length >= 20 && /[A-Za-z]/.test(part) && /\d/.test(part)) ? MARK : url;
     });
@@ -188,6 +196,8 @@ function saidInWords(text, known) {
     const quote = /^[`"']/.test(value) ? value[0] : '';
     const inner = quote ? value.slice(1, -1) : value;
     if (inner.includes(MARK)) return all;
+    // A reference to a variable or a placeholder is not a value: $DB_PASSWORD, ${TOKEN}, <your key>.
+    if (/^[$<{]/.test(inner)) return all;
     const after = next || '';
     if (quote) return `${lead}${link}${quote}${MARK}${quote}${after}`;
     if (link.trim() === '=') return `${lead}${link}${MARK}${after}`;
@@ -218,6 +228,47 @@ function saidInWords(text, known) {
     return `${lead}${first}${between}${MARK}${tail}`;
   });
   return valuesInSentencesAboutASecret(out, known);
+}
+
+// A secret inside a URL, whatever the sentence around it is about:
+//   - the value of a query parameter that is named like a secret (sig, token, key, ...);
+//   - a hook URL (.../hooks/..., .../webhook/...) with a made-up part: the whole URL;
+//   - a path part of sixteen characters or more that mixes upper case, lower case and
+//     digits the way a generated token does (a share link): the whole URL.
+// A commit link, a docs link and a search URL stay as they are.
+const SECRET_PARAM = /([?&](?:[\w.-]*(?:token|secret|password|passwd|signature)[\w.-]*|sig|key|apikey|api_key|pwd|pass|auth|otp)=)([^&#]{4,})/gi;
+function secretsInUrls(text) {
+  return text.replace(/https?:\/\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, (url) => {
+    const rest = url.replace(/^https?:\/\/[^\/?#]+/i, '');
+    const path = rest.split(/[?#]/)[0];
+    const generated = (part) => part.length >= 16 && /[a-z]/.test(part) && /[A-Z]/.test(part) && /\d/.test(part) && switches(part) >= 4;
+    const madeUp = (part) => part.length >= 12 && /[A-Za-z]/.test(part) && /\d/.test(part) && switches(part) >= 3 && !A_SHORT_HASH.test(part);
+    const parts = path.split('/').filter(Boolean);
+    if (parts.some(generated)) return MARK;
+    if (/\/(?:hooks?|webhooks?)\//i.test(path) && parts.some(madeUp)) return MARK;
+    return url.replace(SECRET_PARAM, (all, name, value) => (value.startsWith(MARK.slice(0, -1)) ? all : `${name}${MARK}`));
+  });
+}
+
+// A secret in a pasted command or header: `curl -u user:pass`, `--password value`,
+// `--token=value`, `X-Api-Key: value`. A reference to a variable ($DB_PASSWORD) is not one.
+function secretsInCommands(text) {
+  let out = text.replace(/((?:^|\s)(?:-u|--user)\s+[^\s:$<{]+:)([^\s"'`$<{][^\s"'`]*)/g, `$1${MARK}`);
+  out = out.replace(/(--(?:password|passwd|pass|token|secret|api-key|apikey|auth-token|access-token|client-secret|private-key))(=|\s+)([^\s"'`$<{-][^\s"'`]*)/gi,
+    (all, flag, between, value) => (between === '=' || looksLikeAValue(value) ? `${flag}${between}${MARK}` : all));
+  out = out.replace(/((?:X-[\w-]*(?:Key|Token|Secret|Auth|Signature)[\w-]*|Api-Key|Private-Token)\s*:\s*)([^\s"'`$<{][^\s"'`]*)/gi,
+    (all, name, value) => (looksLikeAValue(value) ? `${name}${MARK}` : all));
+  return out;
+}
+
+// A code written in groups of capitals and digits, three groups or more, of which at least
+// two mix letters and digits: a recovery code, a licence key (9TR4-KW2X-7MZ1). Not a UUID,
+// a date with a number, or a part number of two groups.
+function codesInGroups(text) {
+  return text.replace(/(?<![A-Za-z0-9-])[A-Z0-9]{4,6}(?:-[A-Z0-9]{4,6}){2,5}(?![A-Za-z0-9-])/g, (code) => {
+    const mixed = code.split('-').filter((group) => /[A-Z]/.test(group) && /\d/.test(group)).length;
+    return mixed >= 2 && !A_UUID.test(code) ? MARK : code;
+  });
 }
 
 // A long run of letters and digits that looks random rather than like a name.
@@ -414,6 +465,7 @@ function scrub(text, secrets, known, remembered) {
   let out = before;
   for (const value of secrets || []) out = value.length >= 4 ? out.split(value).join(MARK) : out.replace(alone(value), MARK);
   for (const [shape, replacement] of SHAPES) out = out.replace(shape, replacement);
+  out = codesInGroups(secretsInCommands(secretsInUrls(out)));
   out = saidInWords(out, known);
   out = out.replace(LONG_RUN, (run) => (looksRandom(run) ? MARK : run));
   // What just went is remembered...

@@ -525,3 +525,15 @@ Changes made in the review round (each with a test that failed first):
     only; "logged into" and "signed into" count like "logged in"; and a word that looks
     like a value is removed after "typed", "entered" or "pasted", whatever the sentence
     is about. In the files "(at)" stands for the "@" of a URL with credentials.
+65. **What the second secret-only set changed**, by kind. A secret inside a URL goes
+    whatever the sentence is about: the value of a query parameter named like a secret
+    (`sig`, `token`, `key`, ...), a hook URL with a made-up part, a path part of sixteen
+    characters or more that mixes cases and digits like a generated token. A secret in a
+    pasted command or header goes: `curl -u user:pass`, `--password value`,
+    `--token=value`, `X-Api-Key: value`; a reference to a variable (`$DB_PASSWORD`) is
+    not a value, here or after `NAME=`. A code written in three or more groups of
+    capitals and digits goes (a recovery code, a licence key). "The PIN there is X" is
+    read like "the PIN is X". "Code" in Italian, Spanish, Portuguese and Polish counts as
+    context. And three kinds of names are left alone that the wider net had taken for
+    values: a class name with one digit at the end (`RateLimiter2`), a short commit hash,
+    and what follows `$`. A UUID is still removed, as before: many API keys are UUIDs.
