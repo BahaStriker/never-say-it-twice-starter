@@ -108,7 +108,8 @@ whole list.
   exists and it is kept. A command pattern that lost such a name matches nothing: the
   rule is still shown, but it no longer blocks, and it never blocks another command.
   A name stays when the sentence says what kind of thing it is ("the branch X", "queue
-  X", "npm run X", `test_...`); said any other way ("deploy on X", "cut from X", "X is
+  X", "npm run X", `test_...`), unless that sentence speaks of a secret or of something
+  a person typed; said any other way ("deploy on X", "cut from X", "X is
   the flag") it still goes. On a fresh set written for this, 7 of 10 such sentences lost
   a name in a project that had none of them. The other way round: a passphrase made only of such words
   (`prod-backup-2026`), or one that already stands in a project file on a line that does
@@ -116,9 +117,11 @@ whole list.
   two of those among 20, and both were kept.
 - **In a sentence about a login or a password, a word joined by underscores with capitals
   and a digit is removed unless the project has that exact word** (`Granite_Moss_3` goes,
-  `User_Service_2` defined in a source file stays). A word all in capitals
-  (`DB_PASSWORD_2`) is taken for the name of a variable and stays; a passphrase written
-  that way would be kept.
+  `User_Service_2` defined in a source file stays). That holds for a word all in
+  capitals too: the name of a variable stays when the project has it (the code reads it,
+  a config refers to it, or it is on the left of "=" in an env file) or when it is
+  written as a reference (`$NAME`, `NAME=`). Named bare in a project that does not have
+  it, it is removed like a passphrase.
 - **A secret by its shape goes even where it is not one**: a word of ten or more
   characters in which upper case, lower case and digits take turns five times or more, a
   run of 18 or more hex characters, a full 40-character commit id.

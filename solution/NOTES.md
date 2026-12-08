@@ -614,8 +614,11 @@ Changes made in the review round (each with a test that failed first):
     joined by underscores with capitals and a digit is then a value in such a sentence,
     unless that exact word is a file or a folder of the project or stands in one of its
     files on a line that does not name a secret (`knownHere`, the same lookup as note
-    70): `User_Service_2` defined in a source file stays. A word all in capitals stays
-    as before: that is how variables are written.
+    70): `User_Service_2` defined in a source file stays. A word all in capitals goes by
+    the same rule (the first version left those alone, which was not what was asked):
+    the name of a variable stays when the project has it, where the code reads it, where
+    a config refers to it, or on the left of "=" in an env file (only names are read
+    there), or when it is written as a reference (`$NAME`, `${NAME}`, `NAME=`).
 73. **A name said with its kind** (an attempt to lower the cost of note 70). A lowercase
     phrase stays when the text says what kind of thing it is: the kind right before or
     after it, a command that takes a name before it, or the `test_` way of naming. It is
@@ -623,4 +626,6 @@ Changes made in the review round (each with a test that failed first):
     tells the scrubber what the rule's own text names. Not kinds: key, pass, account,
     user, network; nothing joined by "is". Measured on a fresh set: ordinary sentences
     damaged 7 of 10 (10 of 10 without it), secrets kept 2 of 20 either way, both made
-    only of everyday tech words. So it helps, and it does not solve it.
+    only of everyday tech words. So it helps, and it does not solve it. Not in a
+    sentence that speaks of a secret or of something a person typed: there the first
+    version kept "the login is admin with test_falcon_22_drift".

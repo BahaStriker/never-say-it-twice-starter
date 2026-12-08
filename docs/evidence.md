@@ -65,10 +65,10 @@ run on `65b5703` also passed 7 of 7, before a check through the hooks found that
 command pattern which lost a name could stop another command; `b037aa3` fixes that.)
 
 After one more leak was fixed (`Granite_Moss_3` in a sentence about a login, commit
-`912d6e0`: 7 of 7 on that commit too) and names said with their kind were kept, they were
-played once more on the final code, commit `73c40ab`, on `sonnet`: 7 of 7 passed. One try.
-The commits after `73c40ab` change only tests, this file, the README, the limits, the
-notes and the work log.
+`912d6e0`: 7 of 7 on that commit too) and names said with their kind were kept (`73c40ab`:
+7 of 7), and after the two corrections from the review, they were played once more on the
+final code, commit `b68fc44`, on `sonnet`: 7 of 7 passed. One try. The commits after
+`b68fc44` change only this file, the README, the limits, the notes and the work log.
 
 Earlier rounds, for the record. Each miss was a real fault that is now fixed and covered
 by a fast test:
@@ -172,7 +172,7 @@ when the scrubber changes it at all.
 | 1 | before any change for it | 6 of 19 | 7 of 19 | 0 of 11 | 0 | 0 |
 | 2 | code changed for set 1 only | 4 of 20 | 5 of 20 | 2 of 10 | 0 | 0 |
 | 3 | code changed for sets 1 and 2 | 6 of 20 | 8 of 20 | 0 of 10 | 0 | 0 |
-| 4 | code changed for sets 1 to 3 | 5 of 20 | 8 of 20 | 2 of 10 | 1 | 0 |
+| 4 | code changed for sets 1 to 3 | 5 of 20 | 8 of 20 | 2 of 10 | 1 | 1 |
 | 5 | code changed for sets 1 to 4 (commit `2445b4a`) | 5 of 20 | 6 of 20 | 1 of 10 | 2 | 1 |
 | 6 | lowercase passphrases only, after that rule was built (commit `c270a6f`) | 0 of 20 | 0 of 20 | 9 of 10 | 0 | 2 |
 | 7 | the same brief, after names said with their kind were kept (commit `73c40ab`) | 2 of 20 | 2 of 20 | 7 of 10 | 2 | 7 |
@@ -252,8 +252,9 @@ name ("npm run X", "run X", "ssh into X"), or it is written the way tests are na
 yet (`tests/unit/names-said-with-their-kind.test.js`, 3 of 4 failing before, 4 of 4
 passing after).
 
-On the sets already seen that looks good: set 6 goes from 9 damaged to 2, sets 3 and 4
-from 1 to 0, and no secret more is kept. That says little, because set 6 was known when
+On the sets already seen that looks good: set 6 goes from 9 damaged to 2, set 3 from 1
+to 0, and no secret more is kept. (Set 4 stays at 1: its test name stands in a sentence
+about a token, and there the way a word is written makes no name, see below.) That says little, because set 6 was known when
 this was written. So a seventh fresh writer got the same brief as the sixth, and its set
 was scored once:
 
@@ -269,6 +270,17 @@ name things in more ways than a kind next to the name ("on déploie sur X", "cut
 kept are a kind the rule cannot catch at all: a passphrase made only of everyday tech
 words (`staging-rollback-42-canary`, `nightly-shard-replica-07`) in a sentence with no
 word for a secret. Nothing was changed for set 7.
+
+A review of this round's own changes found two faults before the round was closed, and
+both are fixed in `b68fc44` with tests that failed first. A lowercase passphrase written
+like a test name, or said next to a kind, was kept inside a sentence about a secret ("the
+staging login is admin with test_..."): the kind makes no name any more in a sentence that
+speaks of a secret or of something a person typed. And the rule for underscore words had
+left words written all in capitals alone, which is not what was asked: they go now too,
+unless the project has them (see docs/limits.md). On the final code the seven sets score
+kept 0, 0, 0, 1, 2, 0, 2 and damaged 0, 0, 0, 1, 1, 2, 7; the capitals rule with no
+project to ask changes 1 line of 2,012 of ordinary text, none of the 57 ordinary rules
+about auth code and none of the 120,046 lines of `python-sdk`.
 
 What is still kept, and why it is left:
 
