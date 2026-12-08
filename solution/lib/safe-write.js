@@ -16,12 +16,14 @@ const { scrub, knownSecrets, projectWords, alsoKnowing, rememberedIn, lastCheck,
 // once more for every known secret and for everything that was removed earlier, in this
 // process or (by its hash) in an earlier one: a second net for text that was put together
 // somewhere else, in some other way. The unscrubbed text is never written.
-function safeWrite(target, text, projectDir, { keepExistingLines = false } = {}) {
+//
+// names are words that are names by the person's own account (see record.endNames).
+function safeWrite(target, text, projectDir, { keepExistingLines = false, names = [] } = {}) {
   const secrets = knownSecrets(projectDir, process.env);
   // (A record is in a file named after its id, and record.safeId() has looked at the id:
   // inside its own file the id is a known word.)
   const name = path.basename(target);
-  const known = alsoKnowing(projectWords(projectDir), '', [name.replace(/\.[A-Za-z0-9]+$/, '')]);
+  const known = alsoKnowing(projectWords(projectDir), '', [name.replace(/\.[A-Za-z0-9]+$/, ''), ...names]);
   const remembered = rememberedIn(projectDir);
   const cleaned = (part) => lastCheck(scrub(part, secrets, known, remembered), secrets, known);
   let clean = cleaned(text);

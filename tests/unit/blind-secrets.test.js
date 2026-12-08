@@ -27,6 +27,10 @@ const NOW = {
   // kept: a six-character code in a Turkish sentence, a code in plain groups after an inflected Polish word;
   // left by the scrubber alone as well: a 14-character hex value; damaged: a full 40-character commit id
   'blind-secrets-5': [2, 3, 1],
+  // Lowercase passphrases against lowercase names, scored once: no passphrase kept, and 9 of the 10 ordinary
+  // sentences lose a name, because the made-up project has no pelican-worker-03, no checkout_redesign_q3...
+  // The same ten in a project that has those names: see the test below.
+  'blind-secrets-6': [0, 0, 9],
 };
 
 for (const name of sets) {
@@ -37,3 +41,31 @@ for (const name of sets) {
     assert.deepStrictEqual([s.kept.length, s.notScrubbed.length, s.damaged.length], NOW[name], report(s));
   });
 }
+
+// The cost of the lowercase rule is paid where the project does not know a name. Here the
+// ten ordinary sentences of set 6 are scrubbed in a project that has their names where a
+// real project would: a branch, an inventory, a config, a test, a Dockerfile, package.json.
+// One name is still removed: a release train that was only ever named in chat.
+test('blind-secrets-6: in a project that has the names, one of the ten ordinary sentences changes', () => {
+  const { makeProject, removeFixture, gitIn } = require('../helpers/fixture');
+  const { scrubberFor } = require('../../solution/lib/scrub');
+  const project = makeProject({
+    'ansible/inventory.ini': '[workers]\npelican-worker-03\nquokka-batch-12\nbrioche-db-01\n',
+    'config/queues.yml': 'queues:\n  - invoices_retry_v2\n',
+    'config/database.yml': 'stage:\n  database: kundenportal_stage_2\n',
+    'scripts/migrate-safe-v3': '#!/bin/sh\necho ok\n',
+    'tests/test_refunds.py': 'def test_refund_after_30_days_keeps_tax():\n    assert True\n',
+    'config/flags.json': '{ "checkout_redesign_q3": false }\n',
+    'docker-compose.yml': 'services:\n  api:\n    image: facturo-api-7-slim\n',
+    'config/storage.yml': 'reports:\n  bucket: marea-informes-2025\n',
+    'package.json': '{ "name": "shop", "scripts": { "build-es2020": "tsc" }, "dependencies": { "tidewell-icons-v2": "2.1.0" } }\n',
+  });
+  try {
+    gitIn(project, 'branch', 'release-2024-11-heron');
+    const here = scrubberFor(project);
+    const ordinary = fs.readFileSync(path.join(__dirname, '..', 'phrasing', 'blind-secrets-6.txt'), 'utf8').split('\n').filter((line) => line.startsWith('O\t')).map((line) => line.split('\t')[1]);
+    const changed = ordinary.filter((line) => here(line) !== line);
+    assert.strictEqual(ordinary.length, 10);
+    assert.deepStrictEqual(changed.map((line) => here(line).includes('quokka-batch-12') && !here(line).includes('amber-fennel-9')), [true], changed.map(here).join('\n'));
+  } finally { removeFixture(project); }
+});

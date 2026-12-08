@@ -154,3 +154,29 @@ test('asking the project never throws: no such folder, and a folder that is not 
     assert.strictEqual(scrubberFor(bare)(`it is ${phrase} now, start quince-relay-4 first`), 'it is [removed] now, start quince-relay-4 first');
   } finally { fs.rmSync(bare, { recursive: true, force: true }); }
 });
+
+// A branch that is named as the end of a rule ("until the kiwi-cart-2 branch is merged")
+// is a branch by the person's own words, whether it exists yet or not: the rule keeps it,
+// in its text and in its end condition. A passphrase in the same sentence still goes.
+test('a branch named as the end of a rule is kept though it does not exist yet', () => {
+  const phrase = join('marble', '-comet', '-58');
+  const project = makeProject({ 'README.md': '# Shop\n', 'src/billing/invoice.js': 'exports.total = () => 0;\n' });
+  const session = newSession();
+  try {
+    runHook('UserPromptSubmit', recordedInput('user-prompt-submit', { project, session,
+      change: { prompt: `From now on do not touch src/billing until the kiwi-cart-2 branch is merged, the rewrite is still moving and the demo box wants ${phrase}.` } }));
+    const [rec] = record.readAll(project);
+    assert.ok(rec, 'written down');
+    // (A branch that does not exist yet is kept as words, not as a condition to check.)
+    assert.ok(rec.ends_when.join(' ').includes('kiwi-cart-2'), JSON.stringify(rec.ends_when));
+    assert.ok(rec.rule.includes('kiwi-cart-2'), rec.rule);
+    assert.ok(!everything(project).includes(phrase), everything(project));
+    // The same through the command Claude is given.
+    const out = runPrecedent(project, ['record', '--rule', 'Never deploy the cart service until lychee-pay-3 is merged.', '--why', 'the payment change is not in yet',
+      '--source', 'never deploy the cart service until lychee-pay-3 is merged', '--said-by', 'user', '--kind', 'decision', '--ends-when', 'branch-merged:lychee-pay-3']);
+    assert.strictEqual(out.code, 0, out.out);
+    const other = record.readAll(project).find((r) => r.id !== rec.id);
+    assert.deepStrictEqual(other.ends_when, ['branch-merged:lychee-pay-3']);
+    assert.ok(other.rule.includes('lychee-pay-3'), other.rule);
+  } finally { removeFixture(project); removeSession(session); }
+});

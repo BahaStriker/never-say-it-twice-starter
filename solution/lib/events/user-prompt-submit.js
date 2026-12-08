@@ -102,7 +102,7 @@ module.exports = function userPromptSubmit(input) {
   const before = JSON.stringify(session);
   session.pending = [];
   const parts = [];
-  const clean = scrubberFor(root);
+  const cleanAnything = scrubberFor(root);
 
   let all = record.readAll(root);
   const maybe = maybeSentences(prompt);
@@ -131,7 +131,11 @@ module.exports = function userPromptSubmit(input) {
   // 1. A new lasting instruction.
   const found = decisionSentences(prompt);
   if (found.length && !corrected) {
-    // Scrub before anything is shortened or stored.
+    // Scrub before anything is shortened or stored. (The branch a rule is said to end with
+    // is a name by the person's own words, whether it exists yet or not: it is read from
+    // the sentence first, only to tell the scrubber so.)
+    const named = record.endNames(guessFields(found[0], root, { after: sentenceAfter(prompt, found[0]) }).ends_when);
+    const clean = named.length ? scrubberFor(root, named) : cleanAnything;
     const source = clean(found.slice(0, 2).join(' ')).replace(/\s+/g, ' ').slice(0, 240);
     const known = all.find((r) => ['active', 'pending'].includes(r.status) &&
       (r.source === source || shared(source, r.source) >= Math.max(3, Math.ceil(words(source).size * 0.7))));
@@ -157,7 +161,7 @@ module.exports = function userPromptSubmit(input) {
 
   // 1b. A statement that might be meant to last: Claude is shown it and decides. Nothing is written.
   if (maybe.length) {
-    const fresh = maybe.map((q) => clean(q).replace(/\s+/g, ' ').slice(0, 200))
+    const fresh = maybe.map((q) => cleanAnything(q).replace(/\s+/g, ' ').slice(0, 200))
       .filter((q) => !all.some((r) => ['active', 'pending'].includes(r.status) && shared(q, r.source) >= Math.max(3, Math.ceil(words(q).size * 0.7))));
     if (fresh.length) parts.push(maybeNotice(fresh.slice(0, 3), Math.max(0, fresh.length - 3)));
   }
@@ -191,5 +195,5 @@ module.exports = function userPromptSubmit(input) {
 
   if (JSON.stringify(session) !== before) state.save(input.session_id, session, root);
   if (!parts.length) return null;
-  return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: clean(parts.join('\n\n')) } };
+  return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: scrubberFor(root)(parts.join('\n\n')) } };
 };

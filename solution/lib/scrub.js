@@ -812,9 +812,11 @@ function lastCheck(text, secrets, known) {
 
 // A scrub function for one project, for text that is about to be shortened or stored.
 // Scrub first, shorten after: a secret cut in half no longer matches anything.
-function scrubberFor(projectDir) {
+// `names` are words that are names by the person's own account: the branch or tag that a
+// rule ends with ("until the kiwi-cart-2 branch is merged"), whether it exists yet or not.
+function scrubberFor(projectDir, names = []) {
   const secrets = knownSecrets(projectDir, process.env);
-  const known = projectWords(projectDir);
+  const known = names.length ? alsoKnowing(projectWords(projectDir), '', names) : projectWords(projectDir);
   const remembered = rememberedIn(projectDir);
   return (text) => scrub(text, secrets, known, remembered);
 }

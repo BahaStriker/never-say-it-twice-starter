@@ -191,12 +191,27 @@ function changedProjects() {
 // leaves alone wherever it stands: if it would not, a new id is made from the scrubbed
 // rule instead (and without its digits, should that still not do). An id that is fine
 // stays what it is, however often the record is written.
-function safeId(root, id, rule) {
+// The branch or tag a rule ends with is a name by the person's own account ("until the
+// kiwi-cart-2 branch is merged"), whether it exists yet or not.
+// A branch that does not exist yet is kept as words ("prose:the kiwi-cart-2 branch is
+// merged"): there the name is the word that "branch" or "tag" stands next to.
+function endNames(endsWhen) {
+  const names = [];
+  for (const item of Array.isArray(endsWhen) ? endsWhen : []) {
+    const exact = /^(?:branch-merged|tag):\s*(\S+)$/.exec(String(item));
+    if (exact) names.push(exact[1]);
+    if (!/^prose:/.test(String(item))) continue;
+    for (const m of String(item).matchAll(/([A-Za-z0-9][\w.\/-]*)\s+(?:branch|tag)\b|\b(?:branch|tag)\s+([A-Za-z0-9][\w.\/-]*)/g)) names.push((m[1] || m[2]).replace(/[.]+$/, ''));
+  }
+  return names;
+}
+
+function safeId(root, id, rule, names = []) {
   const secrets = knownSecrets(root, process.env);
   const remembered = rememberedIn(root);
   // An id is made of the words of its rule: those are known here, on top of what the
   // project knows. A word in an id that is neither (a passphrase) is not taken.
-  const known = projectWords(root);
+  const known = alsoKnowing(projectWords(root), '', names);
   const cleanRule = scrub(String(rule || 'rule'), secrets, known, remembered);
   // (A word of the id may be another form of a word of the rule: "rotation" for "rotate".)
   const ruleWords = wordsIn(cleanRule);
@@ -210,9 +225,10 @@ function safeId(root, id, rule) {
 }
 
 function write(root, rec) {
-  const id = safeId(root, rec.id, rec.rule);
+  const names = endNames(rec.ends_when);
+  const id = safeId(root, rec.id, rec.rule, names);
   if (id !== rec.id) fs.rmSync(fileFor(root, rec.id), { force: true }); // a file named after a secret does not stay
-  safeWrite(fileFor(root, id), serialize({ ...rec, id }), root);
+  safeWrite(fileFor(root, id), serialize({ ...rec, id }), root, { names });
   changed.add(root);
   return read(root, id);
 }
@@ -236,5 +252,5 @@ function makeId(text, taken = []) {
 
 module.exports = {
   KINDS, STATUSES, ENFORCE, SAID_BY, roleOf, userSaid, blank, serialize, parse, describe, oneLine, scopeWords, endWords,
-  sourceWords, readAll, read, write, remove, changedProjects, makeId, safeId, fileFor,
+  sourceWords, readAll, read, write, remove, changedProjects, makeId, safeId, endNames, fileFor,
 };

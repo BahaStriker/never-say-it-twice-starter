@@ -128,7 +128,8 @@ function checkRegex(name, value, problems) {
 }
 
 function cmdRecord(root, flags) {
-  const clean = scrubberFor(root);
+  // (The branch a rule is said to end with is a name, in the rule's text as well.)
+  const clean = scrubberFor(root, record.endNames(String(flags['ends-when'] || '').split(',').map((item) => item.trim())));
   const text = (name, max) => (flags[name] === undefined ? undefined : oneLine(clean(flags[name]), max));
   const all = record.readAll(root);
   const problems = [];
