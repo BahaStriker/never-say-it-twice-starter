@@ -26,6 +26,9 @@ function main() {
   if (output) process.stdout.write(JSON.stringify(output));
   // Whatever the handler changed in the record, the one-page INDEX.md follows.
   require(path.join(__dirname, '..', 'lib', 'index-file.js')).refreshChanged();
+  // What the scrubber removed in this run is remembered (as hashes), also when nothing was written.
+  const { projectRoot } = require(path.join(__dirname, '..', 'lib', 'project.js'));
+  require(path.join(__dirname, '..', 'lib', 'usage.js')).rememberRemoved(projectRoot(input.cwd));
 }
 
 try {

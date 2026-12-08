@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { memoryDir, gitUserName } = require('./project');
 const { safeWrite } = require('./safe-write');
-const { scrub, knownSecrets, wouldBeRemoved } = require('./scrub');
+const { scrub, knownSecrets, rememberedIn, wouldBeRemoved } = require('./scrub');
 
 const KINDS = ['decision', 'convention', 'lesson', 'prohibition'];
 // pending: noted by a hook in this turn, waiting for Claude to complete or dismiss it.
@@ -193,10 +193,11 @@ function changedProjects() {
 // stays what it is, however often the record is written.
 function safeId(root, id, rule) {
   const secrets = knownSecrets(root, process.env);
-  if (id && !wouldBeRemoved(id, secrets)) return id;
+  const remembered = rememberedIn(root);
+  if (id && !wouldBeRemoved(id, secrets, remembered)) return id;
   const taken = readAll(root).map((r) => r.id).filter((other) => other !== id);
-  const fresh = makeId(scrub(String(rule || 'rule'), secrets), taken);
-  return wouldBeRemoved(fresh, secrets) ? makeId(fresh.replace(/\d+/g, ' '), taken) : fresh;
+  const fresh = makeId(scrub(String(rule || 'rule'), secrets, undefined, remembered), taken);
+  return wouldBeRemoved(fresh, secrets, remembered) ? makeId(fresh.replace(/\d+/g, ' '), taken) : fresh;
 }
 
 function write(root, rec) {

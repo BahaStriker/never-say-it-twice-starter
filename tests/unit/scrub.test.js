@@ -107,7 +107,8 @@ test('safeWrite: nothing planted reaches the fixture tree', (t) => {
   const written = fs.readFileSync(target, 'utf8');
   assert.ok(written.startsWith('rule: keep this line\n'), 'ordinary text is kept');
   assert.deepStrictEqual(findLeaks(dir), []);
-  assert.deepStrictEqual(fs.readdirSync(path.dirname(target)), ['leak-test.md'], 'no temp file is left behind');
+  // Beside it: the counters file with the hashes of what was removed (searched for leaks above), and its .gitignore.
+  assert.deepStrictEqual(fs.readdirSync(path.dirname(target)).sort(), ['.gitignore', '.usage.json', 'leak-test.md'], 'no temp file is left behind');
 });
 
 test('the leak check itself works: an unscrubbed write is found', (t) => {

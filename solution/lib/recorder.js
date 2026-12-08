@@ -424,6 +424,7 @@ function run(argv, cwd) {
       list: cmdList, why: cmdWhy, check: cmdCheck, 'install-git-hook': cmdInstallGitHook }[command];
     const answer = handler(root, flags, rest, cwd);
     refreshChanged(); // the one-page INDEX.md follows every change
+    require('./usage').rememberRemoved(root); // what the scrubber removed is remembered, as hashes
     if (typeof answer === 'object') return { code: answer.code, text: 'precedent: ' + answer.text };
     return { code: 0, text: 'precedent: ' + answer };
   } catch (error) {

@@ -2,6 +2,7 @@
 // Takes secrets out of text before it is written anywhere.
 // Used by safeWrite(), which is the only function in this plugin that writes files.
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -343,13 +344,73 @@ function knownSecrets(projectDir, env) {
 // take the month out of every date the plugin writes.
 const alone = (value) => new RegExp(`(?<![A-Za-z0-9]|[0-9][-:./])${value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9]|[-:./][0-9])`, 'g');
 
+// What was removed is remembered, so that it is removed again wherever it comes back: in
+// another text of this process (the values themselves, in memory only), and in a later
+// process (a short hash of each, kept in the checkout's counters file; see usage.js).
+// A secret is often removed because of the sentence it stands in ("log in with X"); said
+// again without that sentence ("keep X out of scripts") it would otherwise pass.
+const removedNow = new Set();
+const hashOf = (value) => crypto.createHash('sha256').update(`precedent:${value}`).digest('hex').slice(0, 16);
+
+// The words of a text as they could be said again: split at spaces, quotes and brackets,
+// then also at the marks inside URLs and assignments, and the runs of parts of a joined
+// word ("use-orchid-lamp-404" holds "orchid-lamp-404").
+function wordsOf(text) {
+  const found = new Set();
+  for (const raw of String(text).split(/[\s"'`()\[\]<>,;]+/)) {
+    const word = raw.replace(/[.!?:]+$/, '');
+    if (!word) continue;
+    found.add(word);
+    for (const part of word.split(/[\/@:=?&|]+/)) if (part) found.add(part.replace(/[.!?]+$/, ''));
+    const parts = word.split(/([-_])/);
+    if (parts.length > 2 && parts.length <= 17) {
+      for (let i = 0; i < parts.length; i += 2) for (let j = i + 2; j < parts.length; j += 2) found.add(parts.slice(i, j + 1).join(''));
+    }
+  }
+  return found;
+}
+// Only what looks like a value is remembered, never an ordinary word: a digit or a symbol in it.
+const worthRemembering = (value) => value.length >= 4 && value.length <= 200 && !value.includes(MARK) && (/\d/.test(value) || /[!@#$%^&*+~]/.test(value));
+const takeOut = (text, value) => (value.length >= 6 ? text.split(value).join(MARK) : text.replace(alone(value), MARK));
+
+// The hashes of what earlier processes removed in this project.
+function rememberedIn(projectDir) {
+  if (!projectDir) return new Set();
+  try {
+    const kept = JSON.parse(fs.readFileSync(path.join(projectDir, '.claude', 'memory', '.usage.json'), 'utf8')).removed;
+    return new Set(Array.isArray(kept) ? kept : []);
+  } catch { return new Set(); }
+}
+// The hashes of what this process removed: each value as it was, and in lower case (an id is lower case).
+const removedHashes = () => [...removedNow].flatMap((value) => [hashOf(value), hashOf(value.toLowerCase())]);
+
 // `known` (optional) are words that are names in this project: see projectWords().
-function scrub(text, secrets, known) {
-  let out = String(text);
+// `remembered` (optional) are the hashes from rememberedIn().
+function scrub(text, secrets, known, remembered) {
+  const before = String(text);
+  let out = before;
   for (const value of secrets || []) out = value.length >= 4 ? out.split(value).join(MARK) : out.replace(alone(value), MARK);
   for (const [shape, replacement] of SHAPES) out = out.replace(shape, replacement);
   out = saidInWords(out, known);
   out = out.replace(LONG_RUN, (run) => (looksRandom(run) ? MARK : run));
+  // What just went is remembered...
+  if (out !== before) for (const word of wordsOf(before)) if (worthRemembering(word) && !out.includes(word)) removedNow.add(word);
+  // ...and what went before, here or in an earlier process, goes again.
+  for (const value of removedNow) if (out.includes(value)) out = takeOut(out, value);
+  if (remembered && remembered.size) {
+    for (const word of wordsOf(out)) {
+      if (worthRemembering(word) && (remembered.has(hashOf(word)) || remembered.has(hashOf(word.toLowerCase())))) out = takeOut(out, word);
+    }
+  }
+  return out;
+}
+
+// The second net, right before a file is written: every known secret and everything this
+// process removed, looked for once more in the text as it will be written.
+function lastCheck(text, secrets) {
+  let out = String(text);
+  for (const value of secrets || []) if (out.includes(value)) out = takeOut(out, value);
+  for (const value of removedNow) if (out.includes(value)) out = takeOut(out, value);
   return out;
 }
 
@@ -358,7 +419,8 @@ function scrub(text, secrets, known) {
 function scrubberFor(projectDir) {
   const secrets = knownSecrets(projectDir, process.env);
   const known = projectWords(projectDir);
-  return (text) => scrub(text, secrets, known);
+  const remembered = rememberedIn(projectDir);
+  return (text) => scrub(text, secrets, known, remembered);
 }
 
 // The words the project's own rule text already uses (.claude/memory and .claude/rules):
@@ -381,8 +443,8 @@ function projectWords(projectDir) {
 
 // Would this one word be changed by the scrubber, wherever it stands? Asked about ids:
 // an id is a file name and is quoted in commands, so it has to come through untouched.
-function wouldBeRemoved(word, secrets) {
-  return scrub(word, secrets) !== word || looksLikeASecretValue(word);
+function wouldBeRemoved(word, secrets, remembered) {
+  return scrub(word, secrets, undefined, remembered) !== word || looksLikeASecretValue(word);
 }
 
-module.exports = { scrub, scrubberFor, knownSecrets, projectWords, wouldBeRemoved, parseEnvFile, MARK };
+module.exports = { scrub, scrubberFor, knownSecrets, projectWords, rememberedIn, removedHashes, lastCheck, wouldBeRemoved, parseEnvFile, MARK };

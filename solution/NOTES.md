@@ -503,3 +503,18 @@ Changes made in the review round (each with a test that failed first):
     letters and digits in its path or query is removed as a whole when the sentence is
     about a secret (a signed link, a hook of some other service). What ends the sentence
     after the URL stays.
+63. **The last check, and remembering what was removed.** `safeWrite()` looks once more,
+    right before writing, at the text as it will be written and at the file's name: for
+    every known secret (`.env` values and their URL parts) and for everything removed
+    earlier. A file is never named after a secret. "Earlier" has two parts. In the same
+    process the scrubber keeps the removed values in memory and takes them out of every
+    later text. For later processes it keeps a 16-character hash of each (and of its
+    lower-case form, because ids are lower case) under `removed` in the checkout's
+    `.usage.json`; any later word, part of a URL or run of parts of a joined word whose
+    hash is in that list is removed. Why it is needed: a value is often removed because
+    of the sentence it stands in ("log in with X"), and Claude, which read the prompt, may
+    complete the record in other words ("keep X out of scripts"). Only values with a digit
+    or a symbol are remembered, never an ordinary word, so an over-scrubbed "true" in
+    `auth=true` does not take "true" out of every later sentence. The hashes are of
+    short, sometimes guessable values and are not salted per project: they are a net
+    against repetition, not a way to store secrets, and the file stays out of git.
