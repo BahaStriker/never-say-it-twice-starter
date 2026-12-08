@@ -90,12 +90,16 @@ function looksMadeUp(word) {
 }
 // A sentence is about a secret when it speaks of one of the words above, or of logging in,
 // signing in, a "pass" (the noun: "the wifi pass", "pass for the lab"), a webhook or a
-// connection string. In such a sentence every word that looks like a value goes, wherever
-// it stands: "never log in to staging as admin with Orchid-Lamp-404 from scripts".
+// connection string; when it says that something gets someone in or unlocks ("Tulip%Barge31
+// gets you into the dashboard"); or when it names an authentication header (X-Partner-Sig).
+// In such a sentence every word that looks like a value goes, wherever it stands: "never
+// log in to staging as admin with Orchid-Lamp-404 from scripts".
 const ABOUT_A_SECRET = new RegExp([
   `\\b${SECRET_WORD}\\b${NOT_A_VALUE_NEXT}`,
   '\\b(?:logins?|log(?:ged|ging|s)?[ -]?in(?:to)?|sign(?:ed|ing|s)?[ -]?in(?:to)?|signin|webhooks?|conn(?:ection)? strings?)\\b',
   '\\b(?:the|a|my|our|your|wifi|wi-fi|admin|root|db|database|staging|prod|production|guest|lab)\\s+pass\\b|\\bpass\\s+(?:for|is|was)\\b|\\bpass\\s*[:=]',
+  '\\b(?:gets?|got|lets?)\\s+(?:you|me|us|them|him|her|anyone|people|everyone)\\s+in(?:to|side)?\\b|\\bunlock(?:s|ed|ing)?\\b',
+  '\\bX-[\\w-]*(?:Key|Token|Secret|Auth|Sig|Signature)\\b',
 ].join('|'), 'i');
 
 // The same in other languages. People say secrets in the language they think in:
@@ -147,8 +151,10 @@ function looksLikeASecretValue(word) {
 // `known` are words the project's own rule text already uses: names here, whatever they look like.
 function valuesInSentencesAboutASecret(text, known) {
   // (Sentences end at a full stop, "!" or "?" followed by a space: not inside "River!Stone2021".)
-  return text.split(/(?<=[.!?]\s)|(?<=\n)/).map((sentence) => {
+  return text.split(/(?<=[.!?]\s)|(?<=\n)/).map((whole) => {
+    let sentence = whole;
     if (!aboutASecret(sentence)) return typedValues(sentence, known);
+    sentence = rightAfterTyped(sentence, known);
     // A URL with a long random part in its path or query (a signed link, a hook of some
     // other service) goes as a whole.
     // (So does one that already lost a part: what is left of a secret URL says where it led.)
@@ -171,13 +177,40 @@ function valuesInSentencesAboutASecret(text, known) {
   }).join('');
 }
 
-// What someone typed, entered or pasted is often a secret, whatever the sentence is about:
-// "typed Harbor9Maple+ at the sudo prompt". Only a word that looks like a value goes.
-function typedValues(sentence, known) {
-  return sentence.replace(/\b((?:typed|entered|pasted|keyed in|punched in)\s+)([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\/|\.[A-Za-z0-9])/gi, (all, verb, found) => {
+// What someone typed, entered, dialled or pasted is often a secret, whatever the sentence
+// is about: "typed Harbor9Maple+ at the sudo prompt", "what I entered at the console was
+// Juniper_Crate40". Two things go:
+//   - the word right after the verb, when it has a letter and a digit in it and is not a
+//     name that takes a number or a commit: also one written all in lower case or all in
+//     capitals ("entered heron4-fern-ladle", "marca C4T9R2");
+//   - any word that looks like a value, anywhere in a sentence that says typed, entered,
+//     keyed in, punched in or dialled.
+// "I typed npm run build" and "she entered 5000 in the amount field" stay as they are.
+const TYPED = '(?:typed|entered|pasted|keyed in|punched in|dial(?:l)?ed)';
+const TYPED_ELSEWHERE = ['marca', 'marqué', 'teclea', 'tecleé', 'tapez', 'saisis', 'tippe', 'getippt', 'eingegeben', 'digita', 'digitato',
+  'inserisci', 'digite', 'digitei', 'wpisz', 'wpisałem', 'toets', 'getypt'];
+const A_WORD = '([A-Za-z0-9][A-Za-z0-9_!@#$%^&*+=~-]{5,})(?![A-Za-z0-9_-]|\\/|\\.[A-Za-z0-9])';
+const RIGHT_AFTER_TYPED = new RegExp(`(?<![\\p{L}\\p{N}])((?:${TYPED}|${TYPED_ELSEWHERE.join('|')})\\s+)${A_WORD}`, 'giu');
+const SAYS_TYPED = /\b(?:typed|entered|keyed in|punched in|dial(?:l)?ed)\b/i;
+const typedRightAfter = (word) => looksLikeASecretValue(word)
+  || (/[A-Za-z]/.test(word) && /\d/.test(word) && !isAName(word) && !A_SHORT_HASH.test(word) && !/^v?\d+(?:[._-]\d+)*$/i.test(word));
+
+function rightAfterTyped(sentence, known) {
+  return sentence.replace(RIGHT_AFTER_TYPED, (all, verb, found) => {
     const tail = (found.match(/[!?]+$/) || [''])[0];
     const word = found.slice(0, found.length - tail.length);
-    return looksLikeASecretValue(word) && !(known && known.has(word)) ? `${verb}${MARK}${tail}` : all;
+    return typedRightAfter(word) && !(known && known.has(word)) ? `${verb}${MARK}${tail}` : all;
+  });
+}
+
+function typedValues(sentence, known) {
+  const isKnown = (word) => Boolean(known && known.has(word));
+  const out = rightAfterTyped(sentence, known);
+  if (!SAYS_TYPED.test(out)) return out;
+  return out.replace(new RegExp(`(^|[^A-Za-z0-9_\\/.-])${A_WORD}`, 'g'), (all, before, found) => {
+    const tail = (found.match(/[!?]+$/) || [''])[0];
+    const word = found.slice(0, found.length - tail.length);
+    return looksLikeASecretValue(word) && !isKnown(word) ? `${before}${MARK}${tail}` : all;
   });
 }
 
@@ -231,12 +264,13 @@ function saidInWords(text, known) {
 }
 
 // A secret inside a URL, whatever the sentence around it is about:
-//   - the value of a query parameter that is named like a secret (sig, token, key, ...);
+//   - the value of a parameter, in the query or the fragment, that is named like a secret
+//     (sig, token, key, ...), or that is made up whatever its name (#inv=Rk4Tq9Bz2Wd7);
 //   - a hook URL (.../hooks/..., .../webhook/...) with a made-up part: the whole URL;
 //   - a path part of sixteen characters or more that mixes upper case, lower case and
 //     digits the way a generated token does (a share link): the whole URL.
 // A commit link, a docs link and a search URL stay as they are.
-const SECRET_PARAM = /([?&](?:[\w.-]*(?:token|secret|password|passwd|signature)[\w.-]*|sig|key|apikey|api_key|pwd|pass|auth|otp)=)([^&#]{4,})/gi;
+const SECRET_PARAM = /([?&#](?:[\w.-]*(?:token|secret|password|passwd|signature)[\w.-]*|sig|key|apikey|api_key|pwd|pass|auth|otp)=)([^&#]{4,})/gi;
 function secretsInUrls(text) {
   return text.replace(/https?:\/\/[^\s"'`<>)\]]*[^\s"'`<>)\].,;:!?]/gi, (url) => {
     const rest = url.replace(/^https?:\/\/[^\/?#]+/i, '');
@@ -246,18 +280,29 @@ function secretsInUrls(text) {
     const parts = path.split('/').filter(Boolean);
     if (parts.some(generated)) return MARK;
     if (/\/(?:hooks?|webhooks?)\//i.test(path) && parts.some(madeUp)) return MARK;
-    return url.replace(SECRET_PARAM, (all, name, value) => (value.startsWith(MARK.slice(0, -1)) ? all : `${name}${MARK}`));
+    return url.replace(SECRET_PARAM, (all, name, value) => (value.startsWith(MARK.slice(0, -1)) ? all : `${name}${MARK}`))
+      .replace(/([?&#][\w.-]+=)([A-Za-z0-9_-]{12,})(?=$|[&#])/g, (all, name, value) => (/[a-z]/.test(value) && /[A-Z]/.test(value) && /\d/.test(value) && switches(value) >= 3 ? `${name}${MARK}` : all));
   });
 }
 
 // A secret in a pasted command or header: `curl -u user:pass`, `--password value`,
-// `--token=value`, `X-Api-Key: value`. A reference to a variable ($DB_PASSWORD) is not one.
+// `--token=value`, `X-Api-Key: value`, and the password flag of everyday tools
+// (`redis-cli -a value`, `sshpass -p value`, `mysql -pvalue`, `docker login -p value`).
+// A reference to a variable ($DB_PASSWORD) is not one, and neither is a port (`ssh -p 2222`).
+const A_FLAG_VALUE = '([^\\s"\'`$<{-][^\\s"\'`]*)';
+const PASSWORD_FLAGS = [
+  new RegExp(`(\\bredis-cli\\b[^\\n|;&]*?\\s(?:-a|--pass)\\s+)${A_FLAG_VALUE}`, 'g'),
+  new RegExp(`(\\bsshpass\\s+-p\\s*)${A_FLAG_VALUE}`, 'g'),
+  new RegExp(`(\\b(?:docker|podman|nerdctl|buildah|skopeo|helm registry)\\s+login\\b[^\\n|;&]*?\\s-p\\s+)${A_FLAG_VALUE}`, 'g'),
+  new RegExp(`(\\b(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)\\b[^\\n|;&]*?\\s-p)${A_FLAG_VALUE}`, 'g'),
+];
 function secretsInCommands(text) {
   let out = text.replace(/((?:^|\s)(?:-u|--user)\s+[^\s:$<{]+:)([^\s"'`$<{][^\s"'`]*)/g, `$1${MARK}`);
   out = out.replace(/(--(?:password|passwd|pass|token|secret|api-key|apikey|auth-token|access-token|client-secret|private-key))(=|\s+)([^\s"'`$<{-][^\s"'`]*)/gi,
     (all, flag, between, value) => (between === '=' || looksLikeAValue(value) ? `${flag}${between}${MARK}` : all));
   out = out.replace(/((?:X-[\w-]*(?:Key|Token|Secret|Auth|Signature)[\w-]*|Api-Key|Private-Token)\s*:\s*)([^\s"'`$<{][^\s"'`]*)/gi,
     (all, name, value) => (looksLikeAValue(value) ? `${name}${MARK}` : all));
+  for (const flag of PASSWORD_FLAGS) out = out.replace(flag, (all, lead, value) => (value.startsWith(MARK) ? all : `${lead}${MARK}`));
   return out;
 }
 
